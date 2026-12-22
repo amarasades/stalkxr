@@ -72,7 +72,9 @@ export function measure(rootSelector) {
     if (!parts.length || b.height > 60 || /left|start/.test(s.textAlign) && s.display !== "flex" && s.display !== "inline-flex" && b.width > 200) continue;
     const L = Math.min(...parts.map((p) => p.left)) - b.left, R = b.right - Math.max(...parts.map((p) => p.right)), T = Math.min(...parts.map((p) => p.top)) - b.top, B = b.bottom - Math.max(...parts.map((p) => p.bottom));
     const label = e.matches("button, [role=button], [role=tab], a") ? "FAIL" : "LOOK";
-    if (Math.abs(L - R) > 1.5 && !(s.justifyContent.includes("between") || b.width > 200)) say(label, "centre", e, `${r1(L)} px on the left, ${r1(R)} px on the right`);
+    // A button's text is centred unless someone chose left: then it is a list row, which only needs its height right.
+    const row = e.tagName === "BUTTON" && /left|start/.test(s.textAlign);
+    if (Math.abs(L - R) > 1.5 && !row && !(s.justifyContent.includes("between") || b.width > 200)) say(label, "centre", e, `${r1(L)} px on the left, ${r1(R)} px on the right`);
     if (Math.abs(T - B) > 2) say(label, "centre", e, `${r1(T)} px above, ${r1(B)} px below`);
   }
 
