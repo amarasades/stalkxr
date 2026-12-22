@@ -344,6 +344,24 @@ pub fn report(handle: &str, baseline: &BTreeSet<String>) -> Result<drive::Report
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "requires a connected Drive and the matching local export"]
+    fn live_drive_matches_export() {
+        let handle = std::env::var("STALKXR_TEST_HANDLE").unwrap();
+        let path = std::env::var("STALKXR_TEST_EXPORT").unwrap();
+        let expected: BTreeSet<_> = crate::export::load(&[path]).unwrap().into_iter().collect();
+        assert!(!expected.is_empty());
+        let result = report(&handle, &expected).unwrap();
+        let actual: BTreeSet<_> = result.names.into_iter().collect();
+        println!(
+            "Expected {} retrieved {} missing {} unexpected {}",
+            expected.len(),
+            actual.len(),
+            expected.difference(&actual).count(),
+            actual.difference(&expected).count()
+        );
+        assert!(actual == expected);
+    }
+    #[test]
     fn credentials_round_trip() {
         let bytes = b"test-only".to_vec();
         let hidden = protect(bytes.clone(), true).unwrap();
