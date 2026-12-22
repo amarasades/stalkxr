@@ -12,6 +12,7 @@ import { preferred,type Method } from "./methods.ts";
 import { Clock3 } from "lucide-react";
 import { DailyDialog,connectDrive,Results,type DriveReport } from "./daily.tsx";
 import { describe, Setup, SyncDialog, type Draft } from "./sync.tsx";
+import { isMac, shortcuts } from "./platform.ts";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/outfit";
 import "./tokens.css";
@@ -20,6 +21,7 @@ import "./styles.css";
 const desktop = isTauri() ? getCurrentWindow() : null;
 const fileFilter = [{name:"Stalkxr profile", extensions:["stalkxr"]}];
 type FileRef = {path:string; revision:string};
+type FileAction = "open-profile" | "save-profile" | "save-as";
 type Result = {displayName:string; countLabel:string; followers:string[]|null};
 
 function Mark() {
@@ -193,8 +195,23 @@ function App() {
     }
     setNotice(""); setDraft(d);
   }
-  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily,report});
-  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily,report};
+  const blocked = !!(busy || draft || setup || daily || report);
+  function fileAction(action:FileAction) {
+    if (blocked) return;
+    if (action==="open-profile") void work("Opening…",()=>openFile());
+    else if (profile && !sample) void work("Saving…",()=>persist(profile,action==="save-as"));
+  }
+  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,blocked,fileAction});
+  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,blocked,fileAction};
+  const [pendingOpen, setPendingOpen] = useState(0);
+  useEffect(()=>{
+    if (!pendingOpen || blocked) return;
+    setPendingOpen(0);
+    void work("Opening…",async()=>{
+      const path=await invoke<string|null>("startup_profile");
+      if (path) await openFile(path);
+    });
+  },[pendingOpen,blocked]);
   useEffect(()=>{
     if (!file || !profile || dirty || busy || draft || daily || setup) return;
     let active = true;
@@ -228,27 +245,31 @@ function App() {
       win.onFocusChanged(e => setBlur(!e.payload)),
       win.onDragDropEvent(e => {
         const c = callbacks.current;
-        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup || c.daily || c.report) return;
+        if (e.payload.type !== "drop" || c.blocked) return;
         const paths = e.payload.paths;
         if (paths.length === 1 && paths[0].toLowerCase().endsWith(".stalkxr")) {
           void c.work("Opening…",()=>c.openFile(paths[0]));
         } else if (!c.sample) c.showDraft({tab:"export",paths});
       }),
     ];
-    void work("Opening…", async() => {
-      const path = await invoke<string|null>("startup_profile");
-      if (path) await openFile(path);
-    });
+    const requestOpen = () => setPendingOpen(n=>n+1);
+    if (isMac) {
+      // Subscribe before draining launch events, including Finder double-clicks.
+      const pending = listen("profile-pending",requestOpen);
+      unregister.push(pending,listen<FileAction>("profile-menu",e=>callbacks.current.fileAction(e.payload)));
+      void pending.then(requestOpen);
+    } else requestOpen();
     return () => {for (const promise of unregister) void promise.then(f=>f());};
   },[]);
   useEffect(() => {
     function key(e:KeyboardEvent) {
       if (e.key==="Escape") setMenu(false);
-      if (busy || draft || setup || daily || report || !e.ctrlKey) return;
+      // macOS shortcuts are handled by the native File menu.
+      if (blocked || isMac || !e.ctrlKey) return;
       if (e.key.toLowerCase()==="s" && profile && !sample) {
-        e.preventDefault(); void work("Saving…",()=>persist(profile,e.shiftKey));
+        e.preventDefault(); fileAction(e.shiftKey ? "save-as" : "save-profile");
       } else if(e.key.toLowerCase()==="o") {
-        e.preventDefault(); void work("Opening…",()=>openFile());
+        e.preventDefault(); fileAction("open-profile");
       }
     }
     function outside(e:MouseEvent) {
@@ -263,7 +284,7 @@ function App() {
   });
 
   return <>
-    <header data-tauri-drag-region>
+    <header className={isMac ? "mac" : undefined} data-tauri-drag-region>
       <div className="logo" data-tauri-drag-region><Mark/>STALKXR</div>
       {profile && <div className="fileName" title={file?.path}>{sample ? "Example profile" : file?.path.split(/[\\/]/).pop() || "New profile"}
         {dirty && <span> · Unsaved</span>}</div>}
@@ -271,19 +292,19 @@ function App() {
       {!sample && <button className="plain dailyButton" disabled={!!busy} onClick={()=>setDaily(true)} title="Auto-sync and unfollow alerts" aria-label="Auto-sync"><Clock3/><span>Auto-sync</span></button>}
       {!sample && <button className="plain" disabled={!!busy} onClick={()=>setSetup(true)} title={enabled?"Browser sync is on":"Set up automatic browser sync"}><ScanEye/>{enabled?"Browser on":"Browser setup"}</button>}
       {profile && <button className="plain" disabled={!!busy} onClick={async()=>{if(await discard()) replace(null);}}><FilePlus2/>New</button>}
-      <button className="plain" disabled={!!busy} title="Open a .stalkxr file (Ctrl+O)" onClick={()=>work("Opening…",()=>openFile())}>
+      <button className="plain" disabled={!!busy} title={"Open a .stalkxr file ("+shortcuts.open+")"} onClick={()=>fileAction("open-profile")}>
         <FolderOpen/>{profile ? "Open" : "Open profile"}</button>
       {profile && !sample && <div className="saveGroup" ref={menuRef}>
-        <button disabled={!!busy} title="Save profile (Ctrl+S)" onClick={()=>work("Saving…",()=>persist(profile))}>
+        <button disabled={!!busy} title={"Save profile ("+shortcuts.save+")"} onClick={()=>fileAction("save-profile")}>
           {file && !dirty ? <><Check/>Saved</> : <><Save/>Save</>}</button>
         <button className="icon" aria-label="Save options" disabled={!!busy} aria-expanded={menu} onClick={()=>setMenu(!menu)}><ChevronDown/></button>
-        {menu && <div className="menu"><button onClick={()=>work("Saving…",()=>persist(profile,true))}>Save as…<small>Ctrl+Shift+S</small></button></div>}
+        {menu && <div className="menu"><button onClick={()=>fileAction("save-as")}>Save as…<small>{shortcuts.saveAs}</small></button></div>}
       </div>}
-      <div className={"dots" + (blur ? " blurred" : "")}>
+      {!isMac && <div className={"dots" + (blur ? " blurred" : "")}>
         <button aria-label="Minimize" onClick={()=>desktop?.minimize()}><Minus/></button>
         <button aria-label="Maximize or restore" onClick={()=>desktop?.toggleMaximize()}><Square/></button>
         <button aria-label="Close" onClick={()=>desktop?.close()}><X/></button>
-      </div>
+      </div>}
     </header>
     {notice && <div className="banner" role="alert">{notice}<button className="icon" aria-label="Dismiss" onClick={()=>setNotice("")}><X/></button></div>}
     {!profile ? <main className="welcome">

@@ -22,7 +22,20 @@ uuid = { version = "1", features = ["v4"] }
 
 sha2 = "0.11"
 base64 = "0.21"
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features= ["Win32_Security_Cryptography", "Win32_Foundation"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dirs = "7"
+libc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSString", "NSError", "NSBundle"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+plist = "1"
+security-framework = "3"
 
 [profile.release]
 strip = true

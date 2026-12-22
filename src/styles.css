@@ -76,6 +76,12 @@ header {
   background:var(--surface); height:var(--titlebar); border-bottom:var(--line); gap:var(--space-1);
   padding-inline:var(--space-7); flex:none; z-index:2;
 }
+header.mac { padding-left:92px; }
+@media (max-width:900px) {
+  header.mac { padding-right:var(--space-4); }
+  header.mac .fileName { margin-left:var(--space-3); padding-left:var(--space-3); }
+  header.mac .plain { padding-inline:var(--space-4); }
+}
 .logo { font:700 var(--text-lg) "Outfit Variable",var(--font); letter-spacing:.22em; gap:var(--space-3); }
 .logo svg { pointer-events:none; }
 .fileName { margin-left:var(--space-6); padding-left:var(--space-6); border-left:var(--line); color:var(--ink-2); font-size:var(--text-sm); }

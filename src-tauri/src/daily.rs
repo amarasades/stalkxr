@@ -4,54 +4,19 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
     fs,
-    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const SCHEDULER: &str = include_str!("schedule.ps1");
-const TOAST: &str = include_str!("toast.ps1");
-const INVALID: &str = "Open a saved Stalkxr profile with a complete baseline.";
-const OS_ERROR: &str =
-    "Windows could not access Task Scheduler. Check the current user's permissions.";
-
-pub fn root() -> Result<PathBuf, String> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(|p| PathBuf::from(p).join("com.amarasades.stalkxr"))
-        .ok_or_else(|| "Windows local app data is unavailable.".to_owned())
-}
-
 #[cfg(windows)]
-fn powershell(script: &str, action: &str, values: &[(&str, &str)]) -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
-    let exe = PathBuf::from(std::env::var_os("SystemRoot").ok_or(OS_ERROR)?)
-        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    // All user-controlled parameters are data, never interpolated into a command.
-    let output = std::process::Command::new(exe)
-        .creation_flags(0x08000000) // CREATE_NO_WINDOW
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("STALKXR_ACTION", action)
-        .env(
-            "STALKXR_EXE",
-            std::env::current_exe().map_err(|_| OS_ERROR)?,
-        )
-        .envs(values.iter().copied())
-        .output()
-        .map_err(|_| OS_ERROR)?;
-    if !output.status.success() {
-        return Err(if action == "notify" {
-            "Windows could not show the unfollow alert. Check notification settings."
-        } else {
-            OS_ERROR
-        }
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
+#[path = "daily/windows.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "daily/macos.rs"]
+mod platform;
+pub use platform::root;
+use platform::{OS_ERROR, read};
 
-#[cfg(not(windows))]
-fn powershell(_: &str, _: &str, _: &[(&str, &str)]) -> Result<String, String> {
-    Err("Daily sync requires Windows.".into())
-}
+const INVALID: &str = "Open a saved Stalkxr profile with a complete baseline.";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Schedule {
@@ -69,11 +34,6 @@ pub struct Settings {
     today: u64,
     #[serde(default)]
     status: Option<Value>,
-}
-
-fn read() -> Result<Settings, String> {
-    let s = powershell(SCHEDULER, "read", &[])?;
-    serde_json::from_str(&s).map_err(|_| OS_ERROR.into())
 }
 
 #[tauri::command]
@@ -105,11 +65,11 @@ fn valid_time(t: &str) -> bool {
 #[tauri::command]
 pub async fn set_daily(schedule: Option<Schedule>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if let Some(s) = schedule {
+        if let Some(s) = &schedule {
             if !valid_time(&s.time) || !std::path::Path::new(&s.path).is_absolute() {
                 return Err("Choose a local time and a saved profile.".into());
             }
-            load(&s)?;
+            load(s)?;
             if let Some(folder) = &s.folder {
                 if folder == crate::google::SOURCE {
                     if !crate::google::google_connected() {
@@ -122,12 +82,8 @@ pub async fn set_daily(schedule: Option<Schedule>) -> Result<(), String> {
             } else if !root()?.join("Stalkxr Capture/pair.js").is_file() {
                 return Err("Complete Browser setup first.".into());
             }
-            let config = serde_json::to_string(&s).map_err(|_| INVALID)?;
-            powershell(SCHEDULER, "enable", &[("STALKXR_CONFIG", &config)])?;
-        } else {
-            powershell(SCHEDULER, "disable", &[])?;
         }
-        Ok(())
+        platform::update(schedule.as_ref())
     })
     .await
     .map_err(|_| OS_ERROR)?
@@ -297,14 +253,7 @@ pub fn run() -> Result<(), String> {
             }
             Ok(result)
         },
-        |title, body| {
-            powershell(
-                TOAST,
-                "notify",
-                &[("STALKXR_TITLE", title), ("STALKXR_BODY", body)],
-            )
-            .map(|_| ())
-        },
+        platform::notify,
     );
     let message = match &result {
         Ok(m) | Err(m) => m,
@@ -318,7 +267,7 @@ pub fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn config(dir: &std::path::Path) -> Schedule {
+    pub(super) fn config(dir: &std::path::Path) -> Schedule {
         let path = dir.join("sample.stalkxr");
         let p = json!({"format":"stalkxr","version":1,"handle":"sample","snapshots":[
             {"at":1,"source":"capture","followers":["before"]},
@@ -387,21 +336,5 @@ mod tests {
         process(&s, 3, capture, |_, _| panic!("disabled")).unwrap();
         assert!(valid_time("00:00") && valid_time("23:59"));
         assert!(!valid_time("24:00") && !valid_time("10:60"));
-    }
-    #[cfg(windows)]
-    #[test]
-    fn windows_validates_only_without_registration_or_delivery() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = serde_json::to_string(&config(dir.path())).unwrap();
-        let xml = powershell(SCHEDULER, "validate", &[("STALKXR_CONFIG", &config)]).unwrap();
-        assert!(xml.contains("--daily") && xml.contains("<DaysInterval>1</DaysInterval>"));
-        let xml = powershell(
-            TOAST,
-            "validate",
-            &[("STALKXR_TITLE", "Preview"), ("STALKXR_BODY", "@sample")],
-        )
-        .unwrap();
-        assert!(xml.contains("@sample"));
-        read().unwrap();
     }
 }

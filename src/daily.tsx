@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Bell, Clock3, X } from "lucide-react";
 import { describe } from "./sync.tsx";
+import { isMac } from "./platform.ts";
 
 export type Schedule = {path:string; handle:string; time:string; notify:boolean; folder?:string|null};
 type Report={created?:string;modified?:string;baseline?:number;delivery?:string;names:string[];additional:string[];batches:number};
@@ -123,8 +124,9 @@ export function DailyDialog({browser,target, close, changed}: {
         {!drive && <><label className="setting"><span className="flex"><Bell/>Notify me about unfollows</span>
           <input type="checkbox" checked={notify} onChange={e=>setNotify(e.target.checked)}/>
         </label>
-        <p className="hint">Windows notifications include usernames. A rename or deactivation can also look like an unfollow.</p>
-        <p className="hint">Windows must be signed in and online. A browser tab may briefly appear. Keep the app and profile files in place. Missed runs can catch up later.</p></>}
+        <p className="hint">Notifications include usernames. A rename or deactivation can also look like an unfollow.</p>
+        <p className="hint">Stay signed in and online. A browser tab may briefly appear. Keep the app and profile files in place.</p></>}
+        {isMac && <p className="hint">Keep Stalkxr in Applications and allow it to run in the background. A sleeping Mac can catch up on wake. If it’s shut down, the next check is tomorrow.</p>}
       </> : <p>Open a saved profile with a baseline to schedule it.</p>}
       <div className="actions">
         {current && <button disabled={pending} onClick={()=>apply(null)}>Turn off</button>}
@@ -132,7 +134,7 @@ export function DailyDialog({browser,target, close, changed}: {
           {pending?"Saving…":same?"Save changes":current?"Replace schedule":"Enable auto-sync"}
         </button>}
       </div>
-    </> : !error && <p>Checking Windows schedule…</p>}
+    </> : !error && <p>Checking schedule…</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </dialog>;
 }

@@ -44,13 +44,42 @@ pub fn profile_revision(path: String) -> Result<String, String> {
     revision(path)
 }
 
+// Finder can send its open event before the webview is listening. Keep the
+// most recent selection until the single-profile window is ready for it.
+pub struct PendingProfile(std::sync::Mutex<Option<String>>);
+
+impl PendingProfile {
+    pub fn from_args() -> Self {
+        let path = std::env::args_os()
+            .nth(1)
+            .map(std::path::PathBuf::from)
+            .filter(|p| is_profile(p))
+            .and_then(|p| p.into_os_string().into_string().ok());
+        Self(std::sync::Mutex::new(path))
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn select(&self, urls: &[tauri::Url]) -> bool {
+        let Some(path) = urls
+            .iter()
+            .filter_map(|u| u.to_file_path().ok())
+            .find(|p| is_profile(p))
+            .and_then(|p| p.into_os_string().into_string().ok())
+        else {
+            return false;
+        };
+        *self.0.lock().unwrap() = Some(path);
+        true
+    }
+
+    fn take(&self) -> Option<String> {
+        self.0.lock().unwrap().take()
+    }
+}
+
 #[tauri::command]
-pub fn startup_profile() -> Option<String> {
-    std::env::args_os()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .filter(|p| is_profile(p))
-        .and_then(|p| p.into_os_string().into_string().ok())
+pub fn startup_profile(pending: tauri::State<PendingProfile>) -> Option<String> {
+    pending.take()
 }
 
 #[tauri::command]
@@ -103,6 +132,19 @@ pub fn write_profile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finder_open_is_local_and_consumed_once() {
+        let pending = PendingProfile(std::sync::Mutex::new(None));
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("two words & café.STALKXR");
+        let remote = tauri::Url::parse("https://example.org/a.stalkxr").unwrap();
+        let unrelated = tauri::Url::from_file_path(dir.path().join("not.json")).unwrap();
+        assert!(!pending.select(&[remote, unrelated]));
+        assert!(pending.select(&[tauri::Url::from_file_path(&file).unwrap()]));
+        assert_eq!(pending.take().as_deref(), file.to_str());
+        assert!(pending.take().is_none());
+    }
 
     #[test]
     fn save_reopen_and_conflict() {

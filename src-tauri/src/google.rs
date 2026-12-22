@@ -1,4 +1,4 @@
-use crate::{daily, drive, instagram::username};
+use crate::{drive, instagram::username};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::{Url, blocking::Client};
 use serde::Deserialize;
@@ -7,72 +7,154 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     fs,
-    io::{Read, Write},
+    io::Read,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
 
 const AUTH: &str =
     "Connect Google Drive again. Check your Desktop OAuth client and Drive permission.";
-const IO: &str = "Windows could not access your saved Google connection.";
+const IO: &str = "Couldn’t access your Google connection. Check storage and app permissions.";
 const API: &str = "Google Drive request failed. Check your connection, Drive API and read access.";
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const FOLDER: &str = "application/vnd.google-apps.folder";
 pub const SOURCE: &str = "google://exports";
 
-fn protect(mut bytes: Vec<u8>, save: bool) -> Result<Vec<u8>, String> {
-    use std::ptr::{null, null_mut};
-    use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
-    let input = CRYPT_INTEGER_BLOB {
-        cbData: bytes.len().try_into().map_err(|_| IO)?,
-        pbData: bytes.as_mut_ptr(),
-    };
-    let mut output = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: null_mut(),
-    };
-    // DPAPI allocates the result with LocalAlloc. Only this Windows user can unseal it.
-    unsafe {
-        let ok = if save {
-            CryptProtectData(
-                &input,
-                null(),
-                null(),
-                null(),
-                null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
-        } else {
-            CryptUnprotectData(
-                &input,
-                null_mut(),
-                null(),
-                null(),
-                null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
+#[cfg(windows)]
+mod credentials {
+    use super::{AUTH, IO, fs};
+    use crate::daily;
+    use std::io::Write;
+
+    fn protect(mut bytes: Vec<u8>, save: bool) -> Result<Vec<u8>, String> {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: bytes.len().try_into().map_err(|_| IO)?,
+            pbData: bytes.as_mut_ptr(),
         };
-        if ok == 0 {
-            return Err(IO.into());
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: null_mut(),
+        };
+        // DPAPI allocates the result with LocalAlloc. Only this Windows user can unseal it.
+        unsafe {
+            let ok = if save {
+                CryptProtectData(
+                    &input,
+                    null(),
+                    null(),
+                    null(),
+                    null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            } else {
+                CryptUnprotectData(
+                    &input,
+                    null_mut(),
+                    null(),
+                    null(),
+                    null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            };
+            if ok == 0 {
+                return Err(IO.into());
+            }
+            let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+            LocalFree(output.pbData.cast());
+            Ok(result)
         }
-        let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        LocalFree(output.pbData.cast());
-        Ok(result)
+    }
+    fn saved() -> Result<std::path::PathBuf, String> {
+        Ok(daily::root()?.join("drive.dpapi"))
+    }
+    pub fn connected() -> bool {
+        saved().is_ok_and(|p| p.is_file())
+    }
+    pub fn forget() -> Result<(), String> {
+        fs::remove_file(saved()?).map_err(|_| IO.into())
+    }
+    pub fn load() -> Result<Vec<u8>, String> {
+        protect(fs::read(saved()?).map_err(|_| AUTH)?, false)
+    }
+    pub fn store(bytes: Vec<u8>) -> Result<(), String> {
+        let root = daily::root()?;
+        fs::create_dir_all(&root).map_err(|_| IO)?;
+        let mut f = tempfile::NamedTempFile::new_in(root).map_err(|_| IO)?;
+        f.write_all(&protect(bytes, true)?).map_err(|_| IO)?;
+        f.persist(saved()?).map_err(|_| IO)?;
+        Ok(())
+    }
+    #[test]
+    fn credentials_round_trip() {
+        let bytes = b"test-only".to_vec();
+        let hidden = protect(bytes.clone(), true).unwrap();
+        assert_ne!(bytes, hidden);
+        assert_eq!(protect(hidden, false).unwrap(), bytes);
     }
 }
-fn saved() -> Result<std::path::PathBuf, String> {
-    Ok(daily::root()?.join("drive.dpapi"))
+
+#[cfg(target_os = "macos")]
+mod credentials {
+    use security_framework::{
+        item::{ItemClass, ItemSearchOptions},
+        passwords,
+    };
+
+    const SERVICE: &str = "com.amarasades.stalkxr";
+    const ACCOUNT: &str = "Google Drive";
+    const KEYCHAIN: &str =
+        "Unlock your login keychain and allow Stalkxr to access its Google Drive connection.";
+
+    // The UI polls this on focus and after commands. Only read the secret for a Drive request.
+    fn exists(account: &str) -> bool {
+        ItemSearchOptions::new()
+            .class(ItemClass::generic_password())
+            .service(SERVICE)
+            .account(account)
+            .load_attributes(true)
+            .search()
+            .is_ok_and(|items| !items.is_empty())
+    }
+
+    pub fn connected() -> bool {
+        exists(ACCOUNT)
+    }
+    pub fn forget() -> Result<(), String> {
+        passwords::delete_generic_password(SERVICE, ACCOUNT).map_err(|_| KEYCHAIN.into())
+    }
+    pub fn load() -> Result<Vec<u8>, String> {
+        passwords::get_generic_password(SERVICE, ACCOUNT).map_err(|_| KEYCHAIN.into())
+    }
+    pub fn store(bytes: Vec<u8>) -> Result<(), String> {
+        passwords::set_generic_password(SERVICE, ACCOUNT, &bytes).map_err(|_| KEYCHAIN.into())
+    }
+
+    #[test]
+    #[ignore = "requires an unlocked disposable macOS keychain"]
+    fn mac_keychain_round_trip() {
+        let account = uuid::Uuid::new_v4().to_string();
+        assert!(!exists(&account));
+        passwords::set_generic_password(SERVICE, &account, b"test-only").unwrap();
+        let found = exists(&account);
+        let value = passwords::get_generic_password(SERVICE, &account);
+        passwords::delete_generic_password(SERVICE, &account).unwrap();
+        assert!(found && !exists(&account));
+        assert_eq!(value.unwrap(), b"test-only");
+    }
 }
+
 #[tauri::command]
 pub fn google_connected() -> bool {
-    saved().is_ok_and(|p| p.is_file())
+    credentials::connected()
 }
 #[tauri::command]
 pub fn forget_google() -> Result<(), String> {
-    fs::remove_file(saved()?).map_err(|_| IO.into())
+    credentials::forget()
 }
 fn client() -> Result<Client, String> {
     Client::builder()
@@ -176,13 +258,7 @@ fn connect(path: Option<String>) -> Result<(), String> {
             return Err(AUTH.into());
         }
         let data = json!({"id":id,"secret":secret,"refresh":refresh}).to_string();
-        let root = daily::root()?;
-        fs::create_dir_all(&root).map_err(|_| IO)?;
-        let mut f = tempfile::NamedTempFile::new_in(root).map_err(|_| IO)?;
-        f.write_all(&protect(data.into_bytes(), true)?)
-            .map_err(|_| IO)?;
-        f.persist(saved()?).map_err(|_| IO)?;
-        return Ok(());
+        return credentials::store(data.into_bytes());
     }
     Err("Google sign-in expired. Try again.".into())
 }
@@ -271,8 +347,7 @@ fn follower(name: &str) -> bool {
 
 pub fn report(handle: &str, baseline: &BTreeSet<String>) -> Result<drive::Report, String> {
     let handle = username(handle).ok_or(API)?;
-    let v: Value = serde_json::from_slice(&protect(fs::read(saved()?).map_err(|_| AUTH)?, false)?)
-        .map_err(|_| AUTH)?;
+    let v: Value = serde_json::from_slice(&credentials::load()?).map_err(|_| AUTH)?;
     let c = client()?;
     let token = exchange(
         &c,
@@ -379,13 +454,6 @@ mod tests {
             actual.difference(&expected).count()
         );
         assert!(actual == expected);
-    }
-    #[test]
-    fn credentials_round_trip() {
-        let bytes = b"test-only".to_vec();
-        let hidden = protect(bytes.clone(), true).unwrap();
-        assert_ne!(bytes, hidden);
-        assert_eq!(protect(hidden, false).unwrap(), bytes);
     }
     #[test]
     fn only_follower_json() {

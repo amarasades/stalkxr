@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronDown, Clipboard, Copy, FileUp, LoaderCircle, 
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { changes, pastedList, type Profile, type Snapshot } from "./history.ts";
+import { isMac, shortcuts } from "./platform.ts";
 
 export type Draft = { tab: "export" | "paste"; paths?: string[] };
 export function describe(err: unknown) {
@@ -127,14 +128,14 @@ export function Setup({enabled,close,choose,hasProfile}:{
     <p>Stalkxr Capture scrolls the Followers list in a background tab. It uses your browser’s current Instagram session. Instagram may restrict the signed-in account for automated collection, even on smaller lists.</p>
     <ol>
       <li>In your default browser, open <strong>chrome://extensions</strong> or <strong>edge://extensions</strong> and enable Developer mode.</li>
-      <li>Click <strong>Load unpacked</strong> and choose this folder. If already installed, click Reload on Stalkxr Capture.</li>
+      <li>Click <strong>Load unpacked</strong> and choose this folder. {isMac && <>Press <strong>⇧⌘G</strong> in the file picker and paste the path below. </>}If already installed, click Reload on Stalkxr Capture.</li>
     </ol>
     <div className="path flex"><span>{path}</span>
       <button className="icon" disabled={!path} title="Copy folder path" onClick={async()=>{
         try { await navigator.clipboard.writeText(path); setCopied(true); }
-        catch { setError("Select the folder path and press Ctrl+C."); }
+        catch { setError("Select the folder path and press "+shortcuts.copy+"."); }
       }}>{copied ? <Check/> : <Copy/>}</button></div>
-    <p className="hint">Use the browser profile where Followers is visible in English. Stalkxr never asks for passwords or reads cookies. Only sync accounts you have permission to track.</p>
+    <p className="hint">{isMac && "Make Chrome or Edge your default browser. Safari can’t load this extension. "}Use the browser profile where Followers is visible in English. Stalkxr never asks for passwords or reads cookies. Only sync accounts you have permission to track.</p>
     {error && <p className="error">{error}</p>}
     <div className="actions">
       {enabled && <button onClick={()=>choose(false)}>Turn off browser sync</button>}
