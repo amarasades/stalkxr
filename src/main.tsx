@@ -280,13 +280,13 @@ function App() {
           </>}
         </section>}
     </main>}
-    {daily && <DailyDialog target={enabled&&profile&&last&&file&&!dirty&&!sample?{path:file.path,handle:profile.handle}:null}
+    {daily && <DailyDialog browser={enabled} target={profile&&last&&file&&!dirty&&!sample?{path:file.path,handle:profile.handle}:null}
       close={()=>setDaily(false)} changed={s=>setNotice(s?"Daily sync enabled for @"+s.handle+" at "+s.time+".":"Daily sync is off.")}/>}
     {setup && <Setup enabled={enabled} close={()=>setSetup(false)} hasProfile={!!profile} choose={async on=>{
       if (!on) {
         try {
-          const settings=await invoke<{schedule:unknown}>("daily_settings");
-          if (settings.schedule) {
+          const settings=await invoke<{schedule:{folder?:string}|null}>("daily_settings");
+          if (settings.schedule && !settings.schedule.folder) {
             if (!await ask("Turning off browser sync also stops daily sync. Continue?",{title:"Stalkxr"})) return;
             await invoke("set_daily",{schedule:null});
           }

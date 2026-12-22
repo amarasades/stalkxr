@@ -59,6 +59,8 @@ pub struct Schedule {
     handle: String,
     time: String,
     notify: bool,
+    #[serde(default)]
+    folder: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,7 +84,7 @@ pub async fn daily_settings() -> Result<Settings, String> {
             settings.status = fs::read(root()?.join("daily-status.json"))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .filter(|s| s["path"] == config.path);
+                .filter(|s| s["path"] == config.path && s["folder"] == json!(config.folder));
         }
         Ok(settings)
     })
@@ -108,7 +110,10 @@ pub async fn set_daily(schedule: Option<Schedule>) -> Result<(), String> {
                 return Err("Choose a local time and a saved profile.".into());
             }
             load(&s)?;
-            if !root()?.join("Stalkxr Capture/pair.js").is_file() {
+            if let Some(folder) = &s.folder {
+                crate::drive::validate(folder)?;
+                fs::create_dir_all(root()?).map_err(|_| "Cannot save Drive reports.")?;
+            } else if !root()?.join("Stalkxr Capture/pair.js").is_file() {
                 return Err("Complete Browser setup first.".into());
             }
             let config = serde_json::to_string(&s).map_err(|_| INVALID)?;
@@ -251,6 +256,27 @@ fn process(
 pub fn run() -> Result<(), String> {
     let settings = read()?;
     let s = settings.schedule.ok_or("Daily sync is off.")?;
+    if let Some(folder) = &s.folder {
+        let baseline = load(&s)?.previous;
+        let result = crate::drive::report(folder, &baseline);
+        if read()?.schedule.as_ref() != Some(&s) {
+            return Err("Schedule changed.".into());
+        }
+        let mut status = json!({"at": now(), "path":s.path,"folder":folder,"ok":result.is_ok()});
+        match &result {
+            Ok(report) => {
+                status["message"] = json!(format!(
+                    "{} distinct usernames across the folder",
+                    report.names.len()
+                ));
+                status["report"] = json!(report);
+            }
+            Err(message) => status["message"] = json!(message),
+        }
+        fs::write(root()?.join("daily-status.json"), status.to_string())
+            .map_err(|_| "Could not save Drive report.")?;
+        return result.map(|_| ());
+    }
     let result = process(
         &s,
         settings.today,
@@ -293,6 +319,7 @@ mod tests {
             handle: "sample".into(),
             time: "12:00".into(),
             notify: true,
+            folder: None,
         }
     }
     fn capture(_: &str) -> Result<scan::Scan, String> {

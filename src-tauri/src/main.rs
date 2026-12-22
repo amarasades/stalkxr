@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod daily;
+mod drive;
 mod export;
 mod files;
 mod instagram;
@@ -25,6 +26,7 @@ fn main() {
             files::startup_profile,
             files::read_profile,
             files::profile_revision,
+            drive::preview_drive,
             daily::daily_settings,
             daily::set_daily,
             files::write_profile,

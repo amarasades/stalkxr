@@ -13,7 +13,7 @@ const INVALID: &str =
 const BAD_ZIP: &str =
     "Couldn’t read this ZIP. Try extracting it and selecting all the followers files.";
 
-fn part(path: &Path) -> Option<(usize, bool)> {
+pub(crate) fn part(path: &Path) -> Option<(usize, bool)> {
     let html = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "json" => false,
         "html" | "htm" => true,
@@ -113,7 +113,7 @@ impl Export {
     }
 }
 
-fn load(paths: &[String]) -> Result<Vec<String>, String> {
+pub(crate) fn load(paths: &[String]) -> Result<Vec<String>, String> {
     let mut export = Export::default();
     for file in paths {
         let path = Path::new(file);

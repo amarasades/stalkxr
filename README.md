@@ -2,7 +2,16 @@
 
 A Windows desktop follower tracker built with Tauri 2, React, TypeScript and SC3NE’s design tokens. One profile stores a timeline of Instagram follower usernames in a local `.stalkxr` file.
 
-## First use
+## Google Drive daily reports
+
+1. In Instagram Accounts Center, choose Export your information, Create export, your Instagram profile, Export to external service, Google Drive, then Daily. At confirmation, deselect everything except Followers and following. Choose All time and JSON. Review the settings before starting. Leaving All available information selected can send unrelated private data to Drive.
+2. Make the export folder available locally with Google Drive for desktop. Use a dedicated folder for one profile. Stalkxr cannot verify account ownership from follower files. Keep each extracted batch in its own subfolder or leave it zipped.
+3. Open a saved profile with a complete baseline in Stalkxr. Choose Daily sync, Google Drive, Choose folder. Preview works while scheduling is off. Choose a time and enable daily sync only when ready. This replaces any browser schedule. Keep Windows signed in and the local folder accessible.
+4. Open Daily sync for the latest report. Stalkxr reads ZIPs and follower JSON or HTML files across the selected folder and its subfolders. The report lists distinct usernames found there and highlights those absent from the last complete snapshot. Older files can include former followers. Removing files changes the next report. The latest report is stored locally in daily-status.json under LocalAppData/com.amarasades.stalkxr.
+
+Scheduled exports can be incremental. Missing usernames cannot establish unfollows. Drive reports never change the timeline or trigger unfollow alerts. Use Add list with a complete all-time export for a timeline comparison. Drive reports require no extension, Instagram login in Stalkxr or Google credentials in Stalkxr.
+
+## Browser setup and first use
 
 1. Launch **Stalkxr.exe** or run the Windows installer to associate `.stalkxr` files with Stalkxr. **Try example** opens five synthetic snapshots without contacting Instagram.
 2. Open **Browser setup**. The app creates an extension folder for this Windows user. Copy the path shown in the dialog.
@@ -14,7 +23,7 @@ Browser sync uses a temporary local connection and a background tab in your exis
 
 Stalkxr never asks for an Instagram password, API key or session cookie. The browser still uses its existing session, so Instagram can associate activity with that account. Automated browsing carries a risk of restrictions. Use only profiles you are authorized to track. If the browser cannot see the list, Stalkxr cannot retrieve it. A public count alone never becomes a list of followers.
 
-## Daily sync and Windows notifications
+## Browser daily sync and Windows notifications
 
 Daily sync is off by default. With browser sync on, open a saved profile that has a baseline. Click **Daily sync** in the top bar, choose a local time, set **Notify me about unfollows** and click **Enable daily sync**. This schedules one profile per Windows user. Open **Daily sync** again to check the latest result, change the time, or turn it off.
 
