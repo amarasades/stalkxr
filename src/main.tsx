@@ -8,7 +8,7 @@ import { ArrowRight, AtSign, BookOpen, Check, ChevronDown, FilePlus2, FileUp, Fo
 import { append, example, newProfile, parseProfile, type Profile, type Snapshot } from "./history.ts";
 import { Avatar, Board } from "./board.tsx";
 import { Clock3 } from "lucide-react";
-import { DailyDialog } from "./daily.tsx";
+import { DailyDialog,connectDrive,type DriveReport } from "./daily.tsx";
 import { describe, Setup, SyncDialog, type Draft } from "./sync.tsx";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/outfit";
@@ -274,6 +274,15 @@ function App() {
             <p>{profile.countLabel ? "Instagram shared the count but hid the usernames. " : ""}
               Your first complete list sets the baseline for future syncs.</p>
             <div className="flex">
+              <button onClick={()=>work("Checking Drive...",async()=>{
+                if(!await ask("Stalkxr needs read-only access to Google Drive to find Instagram exports. It downloads only follower JSON files. Continue?",{title:"Google Drive"}))return;
+                await connectDrive();
+                const data=await invoke<DriveReport>("first_google",{handle:profile.handle});
+                if(!data.names.length)throw new Error("No follower names in this delivery.");
+                if(!await ask("Found "+data.names.length+" names in "+data.delivery+". Use this as your baseline only if it is a complete All time list. Save it?",{title:"Review your first export"}))return;
+                const next=append(profile,{at:Date.now(),source:"export",followers:data.names});
+                setProfile(next);setDirty(true);await persist(next);
+              })}>Google Drive</button>
               <button onClick={()=>showDraft({tab:"export"})}><FileUp/>Import list</button>
               <button className="primary" onClick={()=>setSetup(true)}><ScanEye/>Browser setup</button>
             </div>

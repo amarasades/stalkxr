@@ -4,6 +4,7 @@ mod daily;
 mod drive;
 mod export;
 mod files;
+mod google;
 mod instagram;
 mod scan;
 
@@ -26,6 +27,11 @@ fn main() {
             files::startup_profile,
             files::read_profile,
             files::profile_revision,
+            google::google_connected,
+            google::first_google,
+            google::google_configured,
+            google::connect_google,
+            google::forget_google,
             drive::preview_drive,
             daily::daily_settings,
             daily::set_daily,

@@ -19,6 +19,7 @@ pub struct Report {
     pub names: Vec<String>,
     additional: Vec<String>,
     batches: usize,
+    pub delivery: Option<String>,
 }
 
 // A scheduled export may only contain additions. Never turn absence into a removal.
@@ -75,6 +76,7 @@ pub fn report(folder: &str, baseline: &BTreeSet<String>) -> Result<Report, Strin
         names: names.into_iter().collect(),
         additional,
         batches: groups.len(),
+        delivery: None,
     })
 }
 
@@ -92,6 +94,9 @@ pub async fn preview_drive(folder: String, path: String) -> Result<Report, Strin
             .iter()
             .filter_map(|s| s.as_str().map(String::from))
             .collect();
+        if folder == crate::google::SOURCE {
+            return crate::google::report(doc["handle"].as_str().ok_or(MISSING)?, &baseline);
+        }
         report(&folder, &baseline)
     })
     .await
@@ -101,6 +106,31 @@ pub async fn preview_drive(folder: String, path: String) -> Result<Report, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires a local Instagram export and profile"]
+    fn check_local_delivery() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::copy(
+            std::env::var("STALKXR_TEST_EXPORT").unwrap(),
+            dir.path().join("followers_1.json"),
+        )
+        .unwrap();
+        let data = fs::read(std::env::var("STALKXR_TEST_PROFILE").unwrap()).unwrap();
+        let profile: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        let baseline: BTreeSet<String> = serde_json::from_value(
+            profile["snapshots"].as_array().unwrap().last().unwrap()["followers"].clone(),
+        )
+        .unwrap();
+        let found = report(dir.path().to_str().unwrap(), &baseline).unwrap();
+        assert!(!found.names.is_empty());
+        println!(
+            "baseline {} export {} additional {} overlap {}",
+            baseline.len(),
+            found.names.len(),
+            found.additional.len(),
+            found.names.len() - found.additional.len()
+        );
+    }
     #[test]
     fn separate_batches_are_additive_only() {
         let dir = tempfile::tempdir().unwrap();

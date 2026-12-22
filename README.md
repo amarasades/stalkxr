@@ -2,7 +2,21 @@
 
 A Windows desktop follower tracker built with Tauri 2, React, TypeScript and SC3NE’s design tokens. One profile stores a timeline of Instagram follower usernames in a local `.stalkxr` file.
 
-## Google Drive daily reports
+## Connect Google Drive
+
+1. In Instagram Accounts Center, export Followers and following to Google Drive. Select Daily, All time and JSON. Only select the category you intend to send. It can also include close friends and blocked profiles.
+2. Enter your username in Stalkxr. Choose Google Drive, sign in with the account receiving the export and review the username count. Save a baseline only if the file is a complete list. For a saved profile, open Daily sync, choose Google Drive and connect or check Drive.
+3. Pick a time and enable daily sync if desired. The app can stay closed. Keep Windows signed in and the app and profile in place. Check Daily sync for the last report. A scheduled export may only contain changes. Drive reports never mark missing names as unfollows.
+
+Google grants read access to all Drive files. Stalkxr searches your own matching Instagram folders and downloads only follower JSON parts from the most recently created matching delivery with follower data. Stalkxr processes those files in a temporary directory, keeps the last scheduled report locally and encrypts the Google connection with Windows DPAPI. One connection is shared across this Windows user's profiles. Turn off the cloud schedule and click Disconnect to forget it locally. Remove Stalkxr from Google Account connections to revoke access.
+
+## Publisher setup
+
+Create a dedicated Google Cloud project, enable Drive API, configure Google Auth Platform with drive.readonly, and create a Desktop app OAuth client. For external Testing, add approved testers and expect reauthorization after seven days. Review Google's restricted scope verification requirements before distributing. See https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+
+For a configured build set STALKXR_DESKTOP_OAUTH in the build process to the contents of the downloaded installed-app JSON before npm run package. Never bundle user tokens, service account keys or web application secrets. Desktop client details can be recovered from any distributed binary. Keep the JSON outside version control. Without a bundled desktop client the app offers local publisher setup via a file picker. An individual connection stays local and is never part of a shared installer.
+
+## Optional local folder reports
 
 1. In Instagram Accounts Center, choose Export your information, Create export, your Instagram profile, Export to external service, Google Drive, then Daily. At confirmation, deselect everything except Followers and following. Choose All time and JSON. Review the settings before starting. Leaving All available information selected can send unrelated private data to Drive.
 2. Make the export folder available locally with Google Drive for desktop. Use a dedicated folder for one profile. Stalkxr cannot verify account ownership from follower files. Keep each extracted batch in its own subfolder or leave it zipped.

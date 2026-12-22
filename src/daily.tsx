@@ -5,16 +5,28 @@ import { Bell, Clock3, X } from "lucide-react";
 import { describe } from "./sync.tsx";
 
 export type Schedule = {path:string; handle:string; time:string; notify:boolean; folder?:string|null};
-type Report={names:string[];additional:string[];batches:number};
+type Report={delivery?:string;names:string[];additional:string[];batches:number};
 function Results({data}:{data:Report}){
   return <div className="driveReport">
-    <strong>{data.names.length} usernames · {data.batches} exports</strong>
+    <strong>{data.names.length} usernames · {data.delivery?"Latest Drive delivery":data.batches+" exports"}</strong>
     <details open><summary>{data.additional.length} outside the last complete list</summary>
       <div>{data.additional.map(n=>"@"+n).join("  ")}</div></details>
-    <details><summary>All usernames seen in this folder</summary>
+    <details><summary>View all usernames</summary>
       <div>{data.names.map(n=>"@"+n).join("  ")}</div></details>
   </div>
 }
+const cloud="google://exports";
+export async function connectDrive(){
+  if(await invoke<boolean>("google_connected"))return;
+  const configured=await invoke<boolean>("google_configured");
+  let path:string|null=null;
+  if(!configured){
+    path=await open({title:"Publisher setup - select Google Desktop OAuth JSON",filters:[{name:"Desktop OAuth",extensions:["json"]}]});
+    if(!path)throw new Error("Google connection canceled.");
+  }
+  await invoke("connect_google",{path});
+}
+export type DriveReport=Report;
 type Settings = {schedule: Schedule|null; status: {at:number; ok:boolean; message:string;report?:Report}|null};
 
 export function DailyDialog({browser,target, close, changed}: {
@@ -29,23 +41,28 @@ export function DailyDialog({browser,target, close, changed}: {
   const [notify,setNotify]=useState(true);
   const [error,setError]=useState("");
   const [pending,setPending]=useState(false);
-  const [drive,setDrive]=useState(!browser);
+  const [drive,setDrive]=useState(true);
   const [folder,setFolder]=useState("");
   const [preview,setPreview]=useState<Report>();
+  const [connected,setConnected]=useState(false);
+  const [configured,setConfigured]=useState(false);
   const current=settings?.schedule;
   const same=current && current.path===target?.path && current.handle===target.handle;
   const status=settings?.status;
   useEffect(()=>{
     panel.current?.showModal();
+    invoke<boolean>("google_connected").then(setConnected);
+    invoke<boolean>("google_configured").then(setConfigured);
     invoke<Settings>("daily_settings").then(s=>{
       setSettings(s);
       if(s.schedule){setDrive(!!s.schedule.folder);setFolder(s.schedule.folder||"");setTime(s.schedule.time);setNotify(s.schedule.notify);}
     }).catch(e=>setError(describe(e)));
   },[]);
-  async function inspect(pick:boolean){
+  async function inspect(pick:boolean,online=false){
     setPending(true);setError("");setPreview(undefined);
     try {
-      const dir=pick?await open({directory:true,multiple:false,title:"Select this account’s synced export folder"}):folder;
+      if(online){await connectDrive();setConnected(true);}
+      const dir=online?cloud:pick?await open({directory:true,multiple:false,title:"Select this account’s synced export folder"}):folder;
       if(!dir||!target)return;
       setFolder(dir);
       setPreview(await invoke<Report>("preview_drive",{folder:dir,path:target.path}));
@@ -79,12 +96,21 @@ export function DailyDialog({browser,target, close, changed}: {
           <button disabled={!browser||pending} className={!drive?"primary":""} onClick={()=>{setDrive(false);setError("");setPreview(undefined)}}>Browser</button>
         </div>
         {drive && <>
-          <p className="hint">Use a synced folder only for @{target.handle}. Choose Followers and following, All time and JSON in Accounts Center.</p>
-          <div className="flex"><button disabled={pending} onClick={()=>inspect(true)}>Choose folder</button>
-            {folder && <button disabled={pending} onClick={()=>inspect(false)}>Preview</button>}</div>
-          {folder && <p className="filePath">{folder}</p>}
+          <p className="hint">Instagram sends your daily export to Drive. Stalkxr looks for @{target.handle} and reads follower JSON files only. Google requests read access to all Drive files.</p>
+          <div className="flex">
+            <button className="primary" disabled={pending} onClick={()=>inspect(false,true)}>{pending?"Working...":connected?"Check Drive":configured?"Connect Google Drive":"Set up Google client"}</button>
+            {connected && <button disabled={pending||current?.folder===cloud} onClick={async()=>{
+              try{await invoke("forget_google");setConnected(false);setPreview(undefined);setFolder("");}catch(e){setError(describe(e));}
+            }}>Disconnect</button>}
+          </div>
+          <details><summary>Setup and local folder options</summary>
+            <p className="hint">In Accounts Center choose Google Drive, Daily, Followers and following, All time and JSON. Turn off a cloud schedule before disconnecting.</p>
+            <button disabled={pending} onClick={()=>inspect(true)}>Use local folder</button>
+            {folder && folder!==cloud && <button disabled={pending} onClick={()=>inspect(false)}>Preview</button>}
+          </details>
+          {folder && <p className="filePath">{folder===cloud?"Direct Google Drive connection":folder}</p>}
           {preview && <Results data={preview}/>}
-          <p className="hint">Daily files may contain only changes. This report lists usernames seen across the folder. It never replaces your timeline or sends unfollow alerts.</p>
+          <p className="hint">Daily files may contain only changes. It never replaces your timeline or sends unfollow alerts.</p>
         </>}
         <label className="setting">Local time for @{target.handle}
           <input type="time" required value={time} onChange={e=>setTime(e.target.value)}/>
@@ -97,7 +123,7 @@ export function DailyDialog({browser,target, close, changed}: {
       </> : <p>Open a saved profile with a baseline to schedule it.</p>}
       <div className="actions">
         {current && <button disabled={pending} onClick={()=>apply(null)}>Turn off</button>}
-        {target && <button className="primary" disabled={pending||!time||(drive?!folder:!browser)} onClick={()=>apply({...target,time,notify:!drive&&notify,folder:drive?folder:null})}>
+        {target && <button className="primary" disabled={pending||!time||(drive?(!folder||(folder===cloud&&!connected)):!browser)} onClick={()=>apply({...target,time,notify:!drive&&notify,folder:drive?folder:null})}>
           {pending?"Saving…":same?"Save changes":current?"Replace schedule":"Enable daily sync"}
         </button>}
       </div>

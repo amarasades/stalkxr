@@ -111,7 +111,13 @@ pub async fn set_daily(schedule: Option<Schedule>) -> Result<(), String> {
             }
             load(&s)?;
             if let Some(folder) = &s.folder {
-                crate::drive::validate(folder)?;
+                if folder == crate::google::SOURCE {
+                    if !crate::google::google_connected() {
+                        return Err("Connect Google Drive first.".into());
+                    }
+                } else {
+                    crate::drive::validate(folder)?;
+                }
                 fs::create_dir_all(root()?).map_err(|_| "Cannot save Drive reports.")?;
             } else if !root()?.join("Stalkxr Capture/pair.js").is_file() {
                 return Err("Complete Browser setup first.".into());
@@ -258,7 +264,11 @@ pub fn run() -> Result<(), String> {
     let s = settings.schedule.ok_or("Daily sync is off.")?;
     if let Some(folder) = &s.folder {
         let baseline = load(&s)?.previous;
-        let result = crate::drive::report(folder, &baseline);
+        let result = if folder == crate::google::SOURCE {
+            crate::google::report(&s.handle, &baseline)
+        } else {
+            crate::drive::report(folder, &baseline)
+        };
         if read()?.schedule.as_ref() != Some(&s) {
             return Err("Schedule changed.".into());
         }
@@ -266,7 +276,7 @@ pub fn run() -> Result<(), String> {
         match &result {
             Ok(report) => {
                 status["message"] = json!(format!(
-                    "{} distinct usernames across the folder",
+                    "{} distinct usernames in the Drive report",
                     report.names.len()
                 ));
                 status["report"] = json!(report);
