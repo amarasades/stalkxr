@@ -208,6 +208,10 @@ dialog li { margin-block:var(--space-4); user-select:text; }
 .profile .hint { user-select:text; }
 .logo { flex:none; }
 .fileName { min-width:0; }
+.daily .filePath { user-select:text; overflow-wrap:anywhere; font-size:var(--text-sm); }
+.daily .setting { font-weight:var(--weight-medium); }
+.daily input[type=checkbox] { accent-color:var(--ink); width:var(--control); height:var(--control); }
+@media(max-width:850px) { .dailyButton span { display:none; } }
 @keyframes rotate { to { transform:rotate(360deg); } }
 @media (max-height:620px) {
   .dashboard { padding-block:var(--space-6); }

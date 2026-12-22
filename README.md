@@ -10,9 +10,17 @@ A Windows desktop follower tracker built with Tauri 2, React, TypeScript and SC3
 4. Back in Stalkxr, click **Enable browser sync**, enter the Instagram username and press Enter. With an existing profile open, choose **Sync now** instead.
 5. The first complete scan sets the baseline. Click **Save** or press Ctrl+S to choose where to keep it. Subsequent successful syncs automatically update the open file. Ctrl+Shift+S saves a separate copy. Ctrl+O or dropping the file opens a profile.
 
-Browser sync uses a temporary local connection and a background tab in your existing browser profile. It finds the English Followers link, scrolls the open list, removes duplicates and checks the result before updating your timeline. There is no manual scrolling or copying. Press **Cancel** to stop. Each scan starts on your request. There is no scheduled activity.
+Browser sync uses a temporary local connection and a background tab in your existing browser profile. It finds the English Followers link, scrolls the open list, removes duplicates and checks the result before updating your timeline. There is no manual scrolling or copying. Press **Cancel** to stop a manual scan.
 
 Stalkxr never asks for an Instagram password, API key or session cookie. The browser still uses its existing session, so Instagram can associate activity with that account. Automated browsing carries a risk of restrictions. Use only profiles you are authorized to track. If the browser cannot see the list, Stalkxr cannot retrieve it. A public count alone never becomes a list of followers.
+
+## Daily sync and Windows notifications
+
+Daily sync is off by default. With browser sync on, open a saved profile that has a baseline. Click **Daily sync** in the top bar, choose a local time, set **Notify me about unfollows** and click **Enable daily sync**. This schedules one profile per Windows user. Open **Daily sync** again to check the latest result, change the time, or turn it off.
+
+Windows Task Scheduler launches the same executable with `--daily`, without opening the desktop window. A connection tab may appear briefly. Stay signed into Windows and keep the extension and Instagram session available in the default browser. A missed run can catch up when Windows is available and online. Stalkxr skips a second daily capture on the same local date. Keep the executable and profile in place. Turn off the schedule before moving them or uninstalling.
+
+A successful daily sync compares with the most recent saved list, including any manual sync. If usernames disappeared and alerts are enabled, a Windows notification shows up to four handles and how many more disappeared. Open the profile for the full list. Check Windows notification settings and Do not disturb if alerts are hidden. Failed scans never produce unfollow alerts. The schedule and its last-run status stay on this computer.
 
 ## Reading the timeline
 

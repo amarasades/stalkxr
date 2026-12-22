@@ -1,5 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+
+test("daily snapshots reopen and compare against a manual sync", () => {
+  const base = append(newProfile("demo"), {at:1,source:"capture",followers:["a","b"]});
+  const p = append(base, {at:2,source:"daily",followers:["a","c"]});
+  const loaded = parseProfile(JSON.stringify(p));
+  assert.equal(loaded.snapshots[1].source, "daily");
+  assert.deepEqual(compare(loaded,latest(2)),{followed:["c"],unfollowed:["b"]});
+});
 import { append, canPick, compare, example, latest, newProfile, parseProfile, pastedList } from "../src/history.ts";
 
 test("the first sync is a baseline, including an empty follower list", () => {

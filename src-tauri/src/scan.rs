@@ -88,8 +88,8 @@ enum Update {
 
 #[derive(Serialize, Debug)]
 pub struct Scan {
-    count: usize,
-    followers: Vec<String>,
+    pub count: usize,
+    pub followers: Vec<String>,
 }
 
 fn checked(
@@ -132,7 +132,7 @@ pub async fn scan_browser(app: AppHandle, handle: String) -> Result<Scan, String
             return Err("A scan is already running.".into());
         }
         state.cancel.store(false, Ordering::Release);
-        let result = run(&app, &name, &pair, &state);
+        let result = run(Some(&app), &name, &pair, &state);
         state.running.store(false, Ordering::Release);
         result
     })
@@ -142,7 +142,22 @@ pub async fn scan_browser(app: AppHandle, handle: String) -> Result<Scan, String
 
 // One local listener for one explicit click. No external address, static port,
 // cookies, access to arbitrary URLs or follower names in the launch URL.
-fn run(app: &AppHandle, name: &str, pair: &str, control: &Control) -> Result<Scan, String> {
+pub fn background(name: &str) -> Result<Scan, String> {
+    let pair = pairing(&crate::daily::root()?.join("Stalkxr Capture"))?;
+    run(None, name, &pair, &Control::default())
+}
+
+fn run(app: Option<&AppHandle>, name: &str, pair: &str, control: &Control) -> Result<Scan, String> {
+    let dir = crate::daily::root()?;
+    let guard = fs::File::options()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(dir.join("capture.lock"))
+        .map_err(|_| IO)?;
+    guard
+        .try_lock()
+        .map_err(|_| "Another Stalkxr scan is running.")?;
     let server = Server::http("127.0.0.1:0").map_err(|_| IO)?;
     let route = format!("/stalkxr/{}", Uuid::new_v4().simple());
     let host = server.server_addr().to_string();
@@ -228,7 +243,9 @@ fn run(app: &AppHandle, name: &str, pair: &str, control: &Control) -> Result<Sca
         match update {
             Update::Ready => launched = true,
             Update::Progress { count } => {
-                let _ = app.emit("scan-progress", count);
+                if let Some(app) = app {
+                    let _ = app.emit("scan-progress", count);
+                }
             }
             Update::Error { message } => return Err(message.chars().take(250).collect()),
             Update::Done {

@@ -58,7 +58,7 @@ function Timeline({ items, range, onChange }: { items: Snapshot[]; range: Range;
       {items.map((s, i) => {
         const picked = i === from || i === to;
         const disabled = !canPick(i, n, start);
-        const label = "Sync " + (i+1) + " · " + new Date(s.at).toLocaleString() + " · " + s.followers.length.toLocaleString() + " followers";
+        const label = "Sync " + (i+1) + (s.source === "daily" ? " · Daily sync" : "") + " · " + new Date(s.at).toLocaleString() + " · " + s.followers.length.toLocaleString() + " followers";
         return <button key={s.at} title={label} aria-label={label} aria-pressed={picked}
           disabled={disabled} data-linked={i >= from && i < to}
           onClick={() => start === null ? setStart(i) : (setStart(null), onChange({from:start,to:i}))}>

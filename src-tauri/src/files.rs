@@ -18,7 +18,7 @@ fn is_profile(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("stalkxr"))
 }
 
-fn revision(path: &Path) -> Result<String, String> {
+pub fn revision(path: &Path) -> Result<String, String> {
     let modified = fs::metadata(path)
         .and_then(|m| m.modified())
         .map_err(|_| "Couldn’t check the profile file.")?;
@@ -31,8 +31,17 @@ fn revision(path: &Path) -> Result<String, String> {
 
 #[derive(Serialize)]
 pub struct FileData {
-    data: String,
-    revision: String,
+    pub data: String,
+    pub revision: String,
+}
+
+#[tauri::command]
+pub fn profile_revision(path: String) -> Result<String, String> {
+    let path = Path::new(&path);
+    if !is_profile(path) {
+        return Err(INVALID.into());
+    }
+    revision(path)
 }
 
 #[tauri::command]

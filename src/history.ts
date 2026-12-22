@@ -1,4 +1,4 @@
-export type Source = "export" | "paste" | "public" | "capture";
+export type Source = "export" | "paste" | "public" | "capture" | "daily";
 export type Snapshot = { at: number; source: Source; followers: string[] };
 export type Profile = {
   format: "stalkxr"; version: 1; handle: string; snapshots: Snapshot[];
@@ -54,7 +54,7 @@ export function parseProfile(text: string): Profile {
     let previous = 0;
     for (const { at, source, followers } of file.snapshots) {
       if (!Number.isSafeInteger(at) || at <= previous || at > 8640000000000000 ||
-          !["export", "paste", "public", "capture"].includes(source) || !Array.isArray(followers)) throw new Error();
+          !["export", "paste", "public", "capture", "daily"].includes(source) || !Array.isArray(followers)) throw new Error();
       const names = followers.map(handleOf);
       if (new Set(names).size !== names.length) throw new Error();
       profile.snapshots.push({ at, source, followers: names.sort() });

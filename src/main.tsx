@@ -7,6 +7,8 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { ArrowRight, AtSign, BookOpen, Check, ChevronDown, FilePlus2, FileUp, FolderOpen, LoaderCircle, LockKeyhole, Minus, Plus, RefreshCw, Save, ScanEye, Square, Users, X } from "lucide-react";
 import { append, example, newProfile, parseProfile, type Profile, type Snapshot } from "./history.ts";
 import { Avatar, Board } from "./board.tsx";
+import { Clock3 } from "lucide-react";
+import { DailyDialog } from "./daily.tsx";
 import { describe, Setup, SyncDialog, type Draft } from "./sync.tsx";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/outfit";
@@ -52,6 +54,7 @@ function App() {
   const [blur,setBlur] = useState(false);
   const [enabled,setEnabled] = useState(localStorage.getItem("browserSync") === "on");
   const [setup,setSetup] = useState(false);
+  const [daily,setDaily] = useState(false);
   const [reading,setReading] = useState(false);
   const [menu,setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -140,8 +143,27 @@ function App() {
     }
     setNotice(""); setDraft(d);
   }
-  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup});
-  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup};
+  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily});
+  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily};
+  useEffect(()=>{
+    if (!file || !profile || dirty || busy || draft || daily || setup) return;
+    let active = true;
+    const refresh = async()=>{
+      const {path}=file;
+      try {
+        const revision = await invoke<string>("profile_revision",{path});
+        if (!active || revision===file.revision) return;
+        const fresh=await invoke<{data:string;revision:string}>("read_profile",{path});
+        const updated=parseProfile(fresh.data);
+        if (!active || updated.handle!==profile.handle || updated.snapshots.length<=profile.snapshots.length ||
+            updated.snapshots.at(-1)?.source!=="daily") return;
+        replace(updated,{path,revision:fresh.revision});
+      } catch { /* A missing or moved file is handled by Save as. */ }
+    };
+    const timer=window.setInterval(refresh,45000);
+    window.addEventListener("focus",refresh);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  },[file,profile,dirty,busy,draft,daily,setup]);
   useEffect(() => {
     if (!desktop) return;
     const win = desktop;
@@ -156,7 +178,7 @@ function App() {
       win.onFocusChanged(e => setBlur(!e.payload)),
       win.onDragDropEvent(e => {
         const c = callbacks.current;
-        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup) return;
+        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup || c.daily) return;
         const paths = e.payload.paths;
         if (paths.length === 1 && paths[0].toLowerCase().endsWith(".stalkxr")) {
           void c.work("Opening…",()=>c.openFile(paths[0]));
@@ -172,7 +194,7 @@ function App() {
   useEffect(() => {
     function key(e:KeyboardEvent) {
       if (e.key==="Escape") setMenu(false);
-      if (busy || draft || setup || !e.ctrlKey) return;
+      if (busy || draft || setup || daily || !e.ctrlKey) return;
       if (e.key.toLowerCase()==="s" && profile && !sample) {
         e.preventDefault(); void work("Saving…",()=>persist(profile,e.shiftKey));
       } else if(e.key.toLowerCase()==="o") {
@@ -196,6 +218,7 @@ function App() {
       {profile && <div className="fileName" title={file?.path}>{sample ? "Example profile" : file?.path.split(/[\\/]/).pop() || "New profile"}
         {dirty && <span> · Unsaved</span>}</div>}
       <div className="spacer" data-tauri-drag-region/>
+      {!sample && <button className="plain dailyButton" disabled={!!busy} onClick={()=>setDaily(true)} title="Daily sync and unfollow alerts" aria-label="Daily sync"><Clock3/><span>Daily sync</span></button>}
       {!sample && <button className="plain" disabled={!!busy} onClick={()=>setSetup(true)} title={enabled?"Browser sync is on":"Set up automatic browser sync"}><ScanEye/>{enabled?"Browser on":"Browser setup"}</button>}
       {profile && <button className="plain" disabled={!!busy} onClick={async()=>{if(await discard()) replace(null);}}><FilePlus2/>New</button>}
       <button className="plain" disabled={!!busy} title="Open a .stalkxr file (Ctrl+O)" onClick={()=>work("Opening…",()=>openFile())}>
@@ -234,7 +257,7 @@ function App() {
         <Avatar name={profile.handle}/>
         <div className="identity"><h1>@{profile.handle}</h1>
           <div className="hint">{[profile.displayName, last ? last.followers.length.toLocaleString()+" usernames" :
-            profile.countLabel ? profile.countLabel+" followers" : "", last?.source === "capture" && profile.countLabel && profile.countLabel.replaceAll(",","") !== String(last.followers.length) ? "Instagram shows " + profile.countLabel : "", count ? count+" sync"+(count===1?"":"s"):""].filter(Boolean).join(" · ")}</div>
+            profile.countLabel ? profile.countLabel+" followers" : "", (last?.source === "capture" || last?.source === "daily") && profile.countLabel && profile.countLabel.replaceAll(",","") !== String(last.followers.length) ? "Instagram shows " + profile.countLabel : "", count ? count+" sync"+(count===1?"":"s"):""].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="spacer"/>
         {sample ? <button className="primary" onClick={()=>replace(null)}>Exit example</button> : <>
@@ -257,7 +280,18 @@ function App() {
           </>}
         </section>}
     </main>}
-    {setup && <Setup enabled={enabled} close={()=>setSetup(false)} hasProfile={!!profile} choose={on=>{
+    {daily && <DailyDialog target={enabled&&profile&&last&&file&&!dirty&&!sample?{path:file.path,handle:profile.handle}:null}
+      close={()=>setDaily(false)} changed={s=>setNotice(s?"Daily sync enabled for @"+s.handle+" at "+s.time+".":"Daily sync is off.")}/>}
+    {setup && <Setup enabled={enabled} close={()=>setSetup(false)} hasProfile={!!profile} choose={async on=>{
+      if (!on) {
+        try {
+          const settings=await invoke<{schedule:unknown}>("daily_settings");
+          if (settings.schedule) {
+            if (!await ask("Turning off browser sync also stops daily sync. Continue?",{title:"Stalkxr"})) return;
+            await invoke("set_daily",{schedule:null});
+          }
+        } catch(e) {setSetup(false);setNotice(describe(e));return;}
+      }
       setSetup(false); setEnabled(on); localStorage.setItem("browserSync",on?"on":"off");
       if (on && profile) void work("Connecting…",()=>scan(profile));
     }}/>}
