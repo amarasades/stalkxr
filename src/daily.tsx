@@ -5,12 +5,17 @@ import { Bell, Clock3, X } from "lucide-react";
 import { describe } from "./sync.tsx";
 
 export type Schedule = {path:string; handle:string; time:string; notify:boolean; folder?:string|null};
-type Report={delivery?:string;names:string[];additional:string[];batches:number};
+type Report={created?:string;modified?:string;baseline?:number;delivery?:string;names:string[];additional:string[];batches:number};
 export function Results({data}:{data:Report}){
   return <div className="driveReport">
-    <strong>{data.names.length} usernames · {data.delivery?"Latest Drive delivery":data.batches+" exports"}</strong>
-    <details open><summary>{data.additional.length} outside the last complete list</summary>
-      <div>{data.additional.map(n=>"@"+n).join("  ")}</div></details>
+    <strong>{data.names.length.toLocaleString()} usernames</strong>
+    {data.created && <div className="deliveryDate">Export folder created {new Date(data.created).toLocaleString()}</div>}
+    {data.modified && data.created && Date.parse(data.modified)>Date.parse(data.created) &&
+      <div>File updated {new Date(data.modified).toLocaleString()}</div>}
+    {!data.delivery && <div>Across {data.batches} {data.batches===1?"export":"exports"}</div>}
+    {data.baseline!==undefined && <div className="coverage">{data.names.length-data.additional.length} of {data.baseline} names from your last saved list appear here.</div>}
+    {data.additional.length===0 ? <div>No new usernames in this export.</div> : <details open><summary>{data.additional.length} names outside your last saved list</summary>
+      <div>{data.additional.map(n=>"@"+n).join("  ")}</div></details>}
     <details><summary>View all usernames</summary>
       <div>{data.names.map(n=>"@"+n).join("  ")}</div></details>
   </div>

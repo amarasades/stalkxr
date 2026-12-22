@@ -163,7 +163,7 @@ function App() {
       return;
     }
     const known=new Set(previous.followers);
-    setReport({...data,additional:data.names.filter(name=>!known.has(name))});
+    setReport({...data,baseline:known.size,additional:data.names.filter(name=>!known.has(name))});
   }
   function runMethod(m:Method){
     if(!profile)return;
@@ -331,9 +331,9 @@ function App() {
     </main>}
     {report && <dialog ref={reportPanel} onCancel={()=>setReport(null)} aria-label="Google Drive report">
       <div className="flex"><h2>Google Drive</h2><div className="spacer"/><button className="icon" aria-label="Close report" onClick={()=>setReport(null)}><X/></button></div>
-      <p>@{profile?.handle} · Latest export</p>
+      <p>@{profile?.handle} / Latest available export</p>
       <Results data={report}/>
-      <p className="hint">Daily exports may contain only changes. This check leaves your timeline unchanged and never flags missing names as unfollows.</p>
+      <p className="hint">Preview only. Checking Drive reads the latest file without requesting a new export. Daily files may contain only changes, so missing names stay off your unfollow list.</p>
     </dialog>}
     {daily && <DailyDialog browser={enabled} target={profile&&last&&file&&!dirty&&!sample?{path:file.path,handle:profile.handle}:null}
       close={()=>setDaily(false)} changed={s=>setNotice(s?"Auto-sync enabled for @"+s.handle+" at "+s.time+".":"Auto-sync is off.")}/>}

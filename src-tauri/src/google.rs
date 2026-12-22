@@ -199,6 +199,10 @@ struct Entry {
     name: String,
     #[serde(rename = "mimeType")]
     mime: String,
+    #[serde(rename = "createdTime")]
+    created: String,
+    #[serde(rename = "modifiedTime")]
+    modified: String,
 }
 struct Drive {
     c: Client,
@@ -213,7 +217,7 @@ impl Drive {
                 ("q", q),
                 (
                     "fields",
-                    "nextPageToken,incompleteSearch,files(id,name,mimeType)",
+                    "nextPageToken,incompleteSearch,files(id,name,mimeType,createdTime,modifiedTime)",
                 ),
                 ("orderBy", "createdTime desc"),
                 ("pageSize", "100"),
@@ -287,6 +291,13 @@ pub fn report(handle: &str, baseline: &BTreeSet<String>) -> Result<drive::Report
     let roots = d.list(&format!(
         "trashed = false and 'me' in owners and name contains '{prefix}' and mimeType = '{FOLDER}'"
     ))?;
+    #[cfg(test)]
+    for r in &roots {
+        println!(
+            "Export folder created {} modified {}",
+            r.created, r.modified
+        );
+    }
     for root in roots
         .into_iter()
         .filter(|e| e.name.to_ascii_lowercase().starts_with(&prefix))
@@ -316,6 +327,7 @@ pub fn report(handle: &str, baseline: &BTreeSet<String>) -> Result<drive::Report
         if parts.is_empty() {
             continue;
         }
+        let modified = parts.iter().map(|p| p.modified.clone()).max();
         let tmp = tempfile::tempdir().map_err(|_| IO)?;
         let mut budget = 64 * 1024 * 1024u64;
         for part in parts {
@@ -332,6 +344,13 @@ pub fn report(handle: &str, baseline: &BTreeSet<String>) -> Result<drive::Report
             budget = budget.checked_sub(n).ok_or("Export exceeds 64 MB.")?;
         }
         let mut result = drive::report(tmp.path().to_str().ok_or(IO)?, baseline)?;
+        #[cfg(test)]
+        println!(
+            "Follower delivery created {} last file change {:?}",
+            root.created, modified
+        );
+        result.modified = modified;
+        result.created = Some(root.created);
         result.delivery = Some(root.name);
         return Ok(result);
     }

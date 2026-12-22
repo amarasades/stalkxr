@@ -247,3 +247,7 @@ dialog li { margin-block:var(--space-4); user-select:text; }
 .methodHelp {padding:var(--space-3) var(--space-4); color:var(--ink-2); font-size:var(--text-dense); user-select:text; line-height:1.55;}
 .currentMethod { align-self:center; font-size:var(--text-sm); margin-right:var(--space-4); white-space:nowrap; }
 @media(max-width:850px){.currentMethod {position:absolute; right:0; top:100%; margin:0;}}
+
+.driveReport .deliveryDate { color:var(--ink-2); margin-top:var(--space-2); }
+.driveReport .coverage { border-top:var(--line); margin-top:var(--space-4); padding-top:var(--space-4); }
+.driveReport strong { font-size:var(--text); }

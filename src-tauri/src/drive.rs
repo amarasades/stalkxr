@@ -19,6 +19,9 @@ pub struct Report {
     pub names: Vec<String>,
     additional: Vec<String>,
     batches: usize,
+    pub baseline: usize,
+    pub modified: Option<String>,
+    pub created: Option<String>,
     pub delivery: Option<String>,
 }
 
@@ -76,6 +79,9 @@ pub fn report(folder: &str, baseline: &BTreeSet<String>) -> Result<Report, Strin
         names: names.into_iter().collect(),
         additional,
         batches: groups.len(),
+        baseline: baseline.len(),
+        modified: None,
+        created: None,
         delivery: None,
     })
 }
