@@ -11,13 +11,18 @@ changed (empty, filled, hovered, selected, the next step).
    thing: outer radius = inner radius + the gap between them, and the gap is
    the same on both sides. A 28 px pill (radius 14) that sits 12 px in needs
    a 26 px corner around it.
-2. **A title sits in its corner like a button does.** Letters must not crowd
-   the curve: give the title a row as tall as the buttons, inset the same.
-3. **Content goes to the edges.** Small, equal margins outside (12 px in
-   panels and windows) and the room between the parts, not a tight clump in
-   the middle with wide empty margins around it.
-4. **One left edge for text.** Title, help, labels and the words inside a box
-   start on the same line. Nothing starts 1 to 3 px off its neighbour.
+2. **The top row is full, its corners too.** Title in the left corner, close X
+   (or the main action) in the right one, on one middle line. The title's first
+   letter keeps the same distance to the curve as the buttons do in theirs
+   (12 px from a 26 px corner: 16 px from the top and the side). Nearer is
+   crowded, further is an empty corner.
+3. **Content goes to the edges; spare room goes to the bottom.** Small, equal
+   margins outside (12 px in panels and windows). Never an empty top or right
+   side with everything packed below: small print sits at the bottom, beside
+   the buttons.
+4. **One left edge for text.** Title, help and labels start on the same line;
+   words in a box start further in, inside the box. Nothing starts 1 to 3 px
+   off its neighbour.
 5. **Centred means centred.** Text and icons in a button, tab or pill: equal
    left and right, equal above and below, counted from the letters.
 6. **Nothing hangs out, nothing wraps alone.** No text, icon or badge past an

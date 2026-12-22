@@ -43,6 +43,13 @@ export function measure(rootSelector) {
   const scrolls = (e) => /auto|scroll|hidden|clip/.test(style(e).overflowX + style(e).overflowY);
   const boxes = all.filter((e) => edged(e) && e.tagName !== "svg");
 
+  /** How far a window's buttons keep from its corners, if one sits in a corner and shares its centre. */
+  const gapOf = (o) => {
+    const O = o.getBoundingClientRect();
+    for (const e of all) if (e !== o && o.contains(e) && e.matches("button, [role=button], a")) for (const [k, h, v] of CORNERS) { const b = e.getBoundingClientRect(), x = inset(O, b, h), y = inset(O, b, v); if (x > 0 && Math.abs(x - y) <= 1 && Math.abs(radius(o, k) - radius(e, k) - x) <= 1) return x; }
+    return 0;
+  };
+
   for (const o of boxes) {
     const O = o.getBoundingClientRect(), inner = boxes.filter((e) => e !== o && o.contains(e));
     for (const [k, h, v] of CORNERS) {
@@ -58,9 +65,15 @@ export function measure(rootSelector) {
         else if (bites && Math.abs(x - y) <= 1 && Math.abs(R - r - x) > 1) say("FAIL", "corner", e, `not concentric with the ${k} corner of ${name(o)}: that radius is ${r1(R)}, this one ${r1(r)} at ${r1(x)} px, so it should be ${r1(r + x)}`);
         else if (!bites && Math.abs(x - y) <= 1) say("FAIL", "corner", e, `sits ${r1(x)} px into the ${k} corner of ${name(o)} (radius ${r1(R)}); one centre would need ${r1(r + x)}, or a smaller inset`);
       }
-      // Letters in a round corner need as much room to the curve as to the sides, or they look pushed into it.
-      const t = lines(o).filter((l) => !inner.some((m) => m.contains(l.el))).map((l) => ({ l, h: inset(O, l, h), v: inset(O, l, v) })).filter((q) => q.h >= 0 && q.v >= 0 && q.h < R && q.v < R).sort((a, b) => a.h + a.v - b.h - b.v)[0];
-      if (t && R < Math.min(O.width, O.height) / 2 - 0.5) { const toCurve = R - Math.hypot(R - t.h, R - t.v), side = Math.min(t.h, t.v); if (toCurve < 0.75 * side) say("FAIL", "text corner", t.l.el, `crowds the ${k} corner of ${name(o)}: ${r1(side)} px to the side, ${r1(toCurve)} px to the curve`); }
+      // Letters in a round corner stand as far from the curve as the buttons do in theirs: nearer is crowded, further is
+      // an empty corner. Without a button to go by, they only have to clear the curve.
+      const t = lines(o).filter((l) => !inner.some((m) => m.contains(l.el))).map((l) => ({ l, h: inset(O, l, h), v: inset(O, l, v) })).filter((q) => q.h >= 0 && q.v >= 0 && q.h < R + 12 && q.v < R + 12).sort((a, b) => a.h + a.v - b.h - b.v)[0];
+      if (t && R < Math.min(O.width, O.height) / 2 - 0.5) {
+        const inCurve = t.h < R && t.v < R, side = Math.min(t.h, t.v), toCurve = inCurve ? R - Math.hypot(R - t.h, R - t.v) : side, gap = gapOf(o);
+        const at = `${r1(t.h)} px from the side, ${r1(t.v)} px from the ${v}, ${r1(toCurve)} px from the curve`;
+        if (gap ? toCurve < gap - 2 : inCurve && toCurve < 0.7 * side) say("FAIL", "text corner", t.l.el, `crowds the ${k} corner of ${name(o)}: ${at}`);
+        else if (gap && v === "top" && (toCurve > gap + 2 || Math.abs(t.h - t.v) > 2)) say("FAIL", "text corner", t.l.el, `leaves the ${k} corner of ${name(o)} empty: ${at}; the buttons there keep ${r1(gap)} px, so it should be about ${r1(R - (R - gap) / Math.SQRT2)} px from both`);
+      }
     }
     // Nothing hangs out of a box that doesn't scroll.
     if (!scrolls(o)) for (const l of lines(o)) { const past = Math.max(O.left - l.left, l.right - O.right, O.top - l.top, l.bottom - O.bottom); if (past > 0.5 && style(l.el).position !== "fixed" && l.el.offsetParent) say("FAIL", "overhang", l.el, `text runs ${r1(past)} px past the edge of ${name(o)}`); }
