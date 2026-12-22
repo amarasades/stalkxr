@@ -124,7 +124,7 @@ export function Setup({enabled,close,choose,hasProfile}:{
   return <dialog ref={panel} onCancel={close} aria-label="Browser setup">
     <div className="flex"><h2>Browser setup</h2><div className="spacer"/>
       <button className="icon" aria-label="Close setup" onClick={close}><X/></button></div>
-    <p>Stalkxr Capture scrolls the Followers list in a background tab. It uses your browser’s current Instagram session. Activity may be linked to that account.</p>
+    <p>Stalkxr Capture scrolls the Followers list in a background tab. It uses your browser’s current Instagram session. Instagram may restrict the signed-in account for automated collection, even on smaller lists.</p>
     <ol>
       <li>In your default browser, open <strong>chrome://extensions</strong> or <strong>edge://extensions</strong> and enable Developer mode.</li>
       <li>Click <strong>Load unpacked</strong> and choose this folder. If already installed, click Reload on Stalkxr Capture.</li>

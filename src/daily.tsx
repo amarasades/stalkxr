@@ -6,7 +6,7 @@ import { describe } from "./sync.tsx";
 
 export type Schedule = {path:string; handle:string; time:string; notify:boolean; folder?:string|null};
 type Report={delivery?:string;names:string[];additional:string[];batches:number};
-function Results({data}:{data:Report}){
+export function Results({data}:{data:Report}){
   return <div className="driveReport">
     <strong>{data.names.length} usernames · {data.delivery?"Latest Drive delivery":data.batches+" exports"}</strong>
     <details open><summary>{data.additional.length} outside the last complete list</summary>
@@ -16,8 +16,8 @@ function Results({data}:{data:Report}){
   </div>
 }
 const cloud="google://exports";
-export async function connectDrive(){
-  if(await invoke<boolean>("google_connected"))return;
+export async function connectDrive(force=false){
+  if(!force && await invoke<boolean>("google_connected"))return;
   const configured=await invoke<boolean>("google_configured");
   let path:string|null=null;
   if(!configured){
@@ -78,9 +78,9 @@ export function DailyDialog({browser,target, close, changed}: {
     } catch(e) {setError(describe(e));}
     finally {setPending(false);}
   }
-  return <dialog className="daily" ref={panel} onCancel={e=>pending?e.preventDefault():close()} aria-label="Daily sync">
-    <div className="flex"><Clock3/><h2>Daily sync</h2><div className="spacer"/>
-      <button className="icon" disabled={pending} onClick={close} aria-label="Close daily sync"><X/></button>
+  return <dialog className="daily" ref={panel} onCancel={e=>pending?e.preventDefault():close()} aria-label="Auto-sync">
+    <div className="flex"><Clock3/><h2>Auto-sync</h2><div className="spacer"/>
+      <button className="icon" disabled={pending} onClick={close} aria-label="Close auto-sync"><X/></button>
     </div>
     {settings ? <>
       {current ? <>
@@ -110,7 +110,7 @@ export function DailyDialog({browser,target, close, changed}: {
           </details>
           {folder && <p className="filePath">{folder===cloud?"Direct Google Drive connection":folder}</p>}
           {preview && <Results data={preview}/>}
-          <p className="hint">Daily files may contain only changes. It never replaces your timeline or sends unfollow alerts.</p>
+          <p className="hint">Daily exports can be partial. Drive checks leave your timeline unchanged and never send unfollow alerts.</p>
         </>}
         <label className="setting">Local time for @{target.handle}
           <input type="time" required value={time} onChange={e=>setTime(e.target.value)}/>
@@ -124,7 +124,7 @@ export function DailyDialog({browser,target, close, changed}: {
       <div className="actions">
         {current && <button disabled={pending} onClick={()=>apply(null)}>Turn off</button>}
         {target && <button className="primary" disabled={pending||!time||(drive?(!folder||(folder===cloud&&!connected)):!browser)} onClick={()=>apply({...target,time,notify:!drive&&notify,folder:drive?folder:null})}>
-          {pending?"Saving…":same?"Save changes":current?"Replace schedule":"Enable daily sync"}
+          {pending?"Saving…":same?"Save changes":current?"Replace schedule":"Enable auto-sync"}
         </button>}
       </div>
     </> : !error && <p>Checking Windows schedule…</p>}

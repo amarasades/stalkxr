@@ -2,11 +2,19 @@
 
 A Windows desktop follower tracker built with Tauri 2, React, TypeScript and SC3NE’s design tokens. One profile stores a timeline of Instagram follower usernames in a local `.stalkxr` file.
 
+## Sync now and Auto-sync
+
+Click the arrow beside Sync now to choose a method and run it. Stalkxr remembers your choice for that profile on this PC. Select the info icon beside any method for details. Auto-sync manages the separate Windows schedule.
+
+- Browser sync is convenient for short lists. Instagram may restrict the signed-in account for automated collection.
+- Google Drive reads the latest official export. If disconnected, use Connect Google Drive under Sync options. The preview leaves existing timeline entries untouched.
+- Import file works locally and has the lowest account risk. Use a complete All time list to avoid false unfollows.
+
 ## Connect Google Drive
 
 1. In Instagram Accounts Center, export Followers and following to Google Drive. Select Daily, All time and JSON. Only select the category you intend to send. It can also include close friends and blocked profiles.
-2. Enter your username in Stalkxr. Choose Google Drive, sign in with the account receiving the export and review the username count. Save a baseline only if the file is a complete list. For a saved profile, open Daily sync, choose Google Drive and connect or check Drive.
-3. Pick a time and enable daily sync if desired. The app can stay closed. Keep Windows signed in and the app and profile in place. Check Daily sync for the last report. A scheduled export may only contain changes. Drive reports never mark missing names as unfollows.
+2. Enter your username in Stalkxr. Choose Google Drive, sign in with the account receiving the export and review the username count. Save a baseline only if the file is a complete list. For a saved profile, open Auto-sync, choose Google Drive and connect or check Drive.
+3. Pick a time and enable daily sync if desired. The app can stay closed. Keep Windows signed in and the app and profile in place. Check Auto-sync for the last report. A scheduled export may only contain changes. Drive reports never mark missing names as unfollows.
 
 Google grants read access to all Drive files. Stalkxr searches your own matching Instagram folders and downloads only follower JSON parts from the most recently created matching delivery with follower data. Stalkxr processes those files in a temporary directory, keeps the last scheduled report locally and encrypts the Google connection with Windows DPAPI. One connection is shared across this Windows user's profiles. Turn off the cloud schedule and click Disconnect to forget it locally. Remove Stalkxr from Google Account connections to revoke access.
 
@@ -20,10 +28,10 @@ For a configured build set STALKXR_DESKTOP_OAUTH in the build process to the con
 
 1. In Instagram Accounts Center, choose Export your information, Create export, your Instagram profile, Export to external service, Google Drive, then Daily. At confirmation, deselect everything except Followers and following. Choose All time and JSON. Review the settings before starting. Leaving All available information selected can send unrelated private data to Drive.
 2. Make the export folder available locally with Google Drive for desktop. Use a dedicated folder for one profile. Stalkxr cannot verify account ownership from follower files. Keep each extracted batch in its own subfolder or leave it zipped.
-3. Open a saved profile with a complete baseline in Stalkxr. Choose Daily sync, Google Drive, Choose folder. Preview works while scheduling is off. Choose a time and enable daily sync only when ready. This replaces any browser schedule. Keep Windows signed in and the local folder accessible.
-4. Open Daily sync for the latest report. Stalkxr reads ZIPs and follower JSON or HTML files across the selected folder and its subfolders. The report lists distinct usernames found there and highlights those absent from the last complete snapshot. Older files can include former followers. Removing files changes the next report. The latest report is stored locally in daily-status.json under LocalAppData/com.amarasades.stalkxr.
+3. Open a saved profile with a complete baseline in Stalkxr. Choose Auto-sync, Google Drive, Setup and local folder options, Use local folder. Preview works while scheduling is off. Choose a time and enable daily sync only when ready. This replaces any browser schedule. Keep Windows signed in and the local folder accessible.
+4. Open Auto-sync for the latest report. Stalkxr reads ZIPs and follower JSON or HTML files across the selected folder and its subfolders. The report lists distinct usernames found there and highlights those absent from the last complete snapshot. Older files can include former followers. Removing files changes the next report. The latest report is stored locally in daily-status.json under LocalAppData/com.amarasades.stalkxr.
 
-Scheduled exports can be incremental. Missing usernames cannot establish unfollows. Drive reports never change the timeline or trigger unfollow alerts. Use Add list with a complete all-time export for a timeline comparison. Drive reports require no extension, Instagram login in Stalkxr or Google credentials in Stalkxr.
+Scheduled exports can be incremental. Missing usernames cannot establish unfollows. Drive reports never change the timeline or trigger unfollow alerts. Use Sync options > Import file with a complete all-time export for a timeline comparison. Drive reports require no extension, Instagram login in Stalkxr or Google credentials in Stalkxr.
 
 ## Browser setup and first use
 
@@ -39,7 +47,7 @@ Stalkxr never asks for an Instagram password, API key or session cookie. The bro
 
 ## Browser daily sync and Windows notifications
 
-Daily sync is off by default. With browser sync on, open a saved profile that has a baseline. Click **Daily sync** in the top bar, choose a local time, set **Notify me about unfollows** and click **Enable daily sync**. This schedules one profile per Windows user. Open **Daily sync** again to check the latest result, change the time, or turn it off.
+Auto-sync is off by default. With browser sync on, open a saved profile that has a baseline. Click **Auto-sync** in the top bar, choose a local time, set **Notify me about unfollows** and click **Enable auto-sync**. This schedules one profile per Windows user. Open **Auto-sync** again to check the latest result, change the time, or turn it off.
 
 Windows Task Scheduler launches the same executable with `--daily`, without opening the desktop window. A connection tab may appear briefly. Stay signed into Windows and keep the extension and Instagram session available in the default browser. A missed run can catch up when Windows is available and online. Stalkxr skips a second daily capture on the same local date. Keep the executable and profile in place. Turn off the schedule before moving them or uninstalling.
 
@@ -56,7 +64,7 @@ A successful daily sync compares with the most recent saved list, including any 
 
 If fewer usernames load than the profile shows, the scan stops without changing history. If the list is longer than the header count, Stalkxr requires a matching number of independent follower row controls and displays both totals. It never clicks the row controls. A blocked page, unsupported language, missing exact count, timeout or partial list can prevent sync.
 
-For offline use, enter a username and click **Import list** or choose **Add list** on a profile. Instagram’s Accounts Center can export Followers and following for **All time** in JSON or HTML. Select the ZIP or every numbered followers file from one export. You can also paste a complete list, one handle or profile URL per line. Review the date and count before submitting. Files must be added oldest first.
+For offline use, enter a username and click **Import list** or choose **Sync options > Import file** on a profile. Instagram’s Accounts Center can export Followers and following for **All time** in JSON or HTML. Select the ZIP or every numbered followers file from one export. You can also paste a complete list, one handle or profile URL per line. Review the date and count before submitting. Files must be added oldest first.
 
 ## Local data and permissions
 

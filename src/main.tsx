@@ -4,11 +4,13 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { ArrowRight, AtSign, BookOpen, Check, ChevronDown, FilePlus2, FileUp, FolderOpen, LoaderCircle, LockKeyhole, Minus, Plus, RefreshCw, Save, ScanEye, Square, Users, X } from "lucide-react";
+import { ArrowRight, AtSign, BookOpen, Check, ChevronDown, FilePlus2, FileUp, FolderOpen, LoaderCircle, LockKeyhole, Minus, Plus, Save, ScanEye, Square, Users, X } from "lucide-react";
 import { append, example, newProfile, parseProfile, type Profile, type Snapshot } from "./history.ts";
 import { Avatar, Board } from "./board.tsx";
+import { SyncButton } from "./SyncButton.tsx";
+import { preferred,type Method } from "./methods.ts";
 import { Clock3 } from "lucide-react";
-import { DailyDialog,connectDrive,type DriveReport } from "./daily.tsx";
+import { DailyDialog,connectDrive,Results,type DriveReport } from "./daily.tsx";
 import { describe, Setup, SyncDialog, type Draft } from "./sync.tsx";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/outfit";
@@ -55,6 +57,16 @@ function App() {
   const [enabled,setEnabled] = useState(localStorage.getItem("browserSync") === "on");
   const [setup,setSetup] = useState(false);
   const [daily,setDaily] = useState(false);
+  const [connected,setConnected]=useState(false);
+  const [report,setReport]=useState<DriveReport|null>(null);
+  const reportPanel=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(report)reportPanel.current?.showModal()},[report]);
+  useEffect(()=>{
+    if(!desktop||daily)return;
+    let active=true;
+    invoke<boolean>("google_connected").then(v=>{if(active)setConnected(v)}).catch(()=>{if(active)setConnected(false)});
+    return ()=>{active=false};
+  },[daily,busy]);
   const [reading,setReading] = useState(false);
   const [menu,setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -124,16 +136,54 @@ function App() {
       const updated = p.displayName !== next.displayName || p.countLabel !== next.countLabel;
       setProfile(next);
       if (updated) setDirty(true);
-      if (p.snapshots.length) setNotice("Open Browser setup to sync usernames automatically, or use Add list. Your timeline is unchanged.");
+      if (p.snapshots.length) setNotice("Open Browser setup to sync usernames automatically, or choose Import file in Sync options. Your timeline is unchanged.");
       if (updated && file) await persist(next);
     }
+  }
+  async function checkDrive(p:Profile,link=false){
+    if(link){
+      if(!await ask("Google grants read access to all Drive files. Stalkxr downloads only follower JSON files from Instagram exports. Continue?",{title:"Connect Google Drive"}))return;
+      await connectDrive(true);
+      setConnected(true);
+      localStorage.setItem("syncMethod."+p.handle,"drive");
+    }
+    const data=await invoke<DriveReport>("first_google",{handle:p.handle}).catch(async e=>{
+      if(!link&&describe(e).includes("Connect Google Drive again")&&await ask("Google access expired. Reconnect now?",{title:"Google Drive"})){
+        await connectDrive(true);
+        return invoke<DriveReport>("first_google",{handle:p.handle});
+      }
+      throw e;
+    });
+    if(!data.names.length)throw new Error("No follower names in this delivery.");
+    const previous=p.snapshots.at(-1);
+    if(!previous){
+      if(!await ask("Found "+data.names.length+" names in "+data.delivery+". Save as your baseline only if this is a complete All time list.",{title:"Review your first export",okLabel:"Save baseline"}))return;
+      const next=append(p,{at:Date.now(),source:"export",followers:data.names});
+      setProfile(next);setDirty(true);await persist(next);
+      return;
+    }
+    const known=new Set(previous.followers);
+    setReport({...data,additional:data.names.filter(name=>!known.has(name))});
+  }
+  function runMethod(m:Method){
+    if(!profile)return;
+    if(m==="file")return showDraft({tab:"export"});
+    if(m==="drive")return void work("Checking Drive...",()=>checkDrive(profile));
+    if(!enabled)return setSetup(true);
+    void work("Connecting...",()=>sync(profile));
   }
   function start(offline=false) {
     void work("Fetching profile…",async () => {
       const p = newProfile(handle);
       replace(p);
       if (offline) setDraft({tab:"export"});
-      else await sync(p);
+      else {
+        const chosen=preferred(localStorage.getItem("syncMethod."+p.handle),enabled,connected);
+        if(chosen==="drive"&&connected)await checkDrive(p);
+        else if(chosen==="drive")setNotice("Connect Google Drive to check your export.");
+        else if(chosen==="file"&&localStorage.getItem("syncMethod."+p.handle))setDraft({tab:"export"});
+        else await sync(p);
+      }
     });
   }
   function showDraft(d:Draft) {
@@ -143,8 +193,8 @@ function App() {
     }
     setNotice(""); setDraft(d);
   }
-  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily});
-  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily};
+  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily,report});
+  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup,daily,report};
   useEffect(()=>{
     if (!file || !profile || dirty || busy || draft || daily || setup) return;
     let active = true;
@@ -178,7 +228,7 @@ function App() {
       win.onFocusChanged(e => setBlur(!e.payload)),
       win.onDragDropEvent(e => {
         const c = callbacks.current;
-        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup || c.daily) return;
+        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup || c.daily || c.report) return;
         const paths = e.payload.paths;
         if (paths.length === 1 && paths[0].toLowerCase().endsWith(".stalkxr")) {
           void c.work("Opening…",()=>c.openFile(paths[0]));
@@ -194,7 +244,7 @@ function App() {
   useEffect(() => {
     function key(e:KeyboardEvent) {
       if (e.key==="Escape") setMenu(false);
-      if (busy || draft || setup || daily || !e.ctrlKey) return;
+      if (busy || draft || setup || daily || report || !e.ctrlKey) return;
       if (e.key.toLowerCase()==="s" && profile && !sample) {
         e.preventDefault(); void work("Saving…",()=>persist(profile,e.shiftKey));
       } else if(e.key.toLowerCase()==="o") {
@@ -218,7 +268,7 @@ function App() {
       {profile && <div className="fileName" title={file?.path}>{sample ? "Example profile" : file?.path.split(/[\\/]/).pop() || "New profile"}
         {dirty && <span> · Unsaved</span>}</div>}
       <div className="spacer" data-tauri-drag-region/>
-      {!sample && <button className="plain dailyButton" disabled={!!busy} onClick={()=>setDaily(true)} title="Daily sync and unfollow alerts" aria-label="Daily sync"><Clock3/><span>Daily sync</span></button>}
+      {!sample && <button className="plain dailyButton" disabled={!!busy} onClick={()=>setDaily(true)} title="Auto-sync and unfollow alerts" aria-label="Auto-sync"><Clock3/><span>Auto-sync</span></button>}
       {!sample && <button className="plain" disabled={!!busy} onClick={()=>setSetup(true)} title={enabled?"Browser sync is on":"Set up automatic browser sync"}><ScanEye/>{enabled?"Browser on":"Browser setup"}</button>}
       {profile && <button className="plain" disabled={!!busy} onClick={async()=>{if(await discard()) replace(null);}}><FilePlus2/>New</button>}
       <button className="plain" disabled={!!busy} title="Open a .stalkxr file (Ctrl+O)" onClick={()=>work("Opening…",()=>openFile())}>
@@ -261,10 +311,9 @@ function App() {
         </div>
         <div className="spacer"/>
         {sample ? <button className="primary" onClick={()=>replace(null)}>Exit example</button> : <>
-          {last && <button disabled={!!busy} onClick={()=>showDraft({tab:"export"})}><Plus/>Add list</button>}
           {reading && <button onClick={()=>invoke("cancel_scan")}>Cancel</button>}
-          <button className={last || enabled ? "primary":""} disabled={!!busy} onClick={()=>last && !enabled ? setSetup(true) : work("Fetching profile…",()=>sync(profile))}>
-            {busy ? <LoaderCircle className="spin"/> : <RefreshCw/>}{busy || "Sync"}</button>
+          <SyncButton key={profile.handle+"-"+String(connected)} handle={profile.handle} browser={enabled} drive={connected} busy={busy}
+            run={runMethod} connect={()=>work("Connecting...",()=>checkDrive(profile,true))}/>
         </>}
       </div>
       {last ? <Board key={generation+"-"+count} profile={profile}/> :
@@ -274,29 +323,26 @@ function App() {
             <p>{profile.countLabel ? "Instagram shared the count but hid the usernames. " : ""}
               Your first complete list sets the baseline for future syncs.</p>
             <div className="flex">
-              <button onClick={()=>work("Checking Drive...",async()=>{
-                if(!await ask("Stalkxr needs read-only access to Google Drive to find Instagram exports. It downloads only follower JSON files. Continue?",{title:"Google Drive"}))return;
-                await connectDrive();
-                const data=await invoke<DriveReport>("first_google",{handle:profile.handle});
-                if(!data.names.length)throw new Error("No follower names in this delivery.");
-                if(!await ask("Found "+data.names.length+" names in "+data.delivery+". Use this as your baseline only if it is a complete All time list. Save it?",{title:"Review your first export"}))return;
-                const next=append(profile,{at:Date.now(),source:"export",followers:data.names});
-                setProfile(next);setDirty(true);await persist(next);
-              })}>Google Drive</button>
-              <button onClick={()=>showDraft({tab:"export"})}><FileUp/>Import list</button>
-              <button className="primary" onClick={()=>setSetup(true)}><ScanEye/>Browser setup</button>
+              <button onClick={()=>showDraft({tab:"export"})}><FileUp/>Import file</button>
+              <button className="primary" onClick={()=>work("Checking Drive...",()=>checkDrive(profile,!connected))}>{connected?"Check Drive":"Connect Google Drive"}</button>
             </div>
           </>}
         </section>}
     </main>}
+    {report && <dialog ref={reportPanel} onCancel={()=>setReport(null)} aria-label="Google Drive report">
+      <div className="flex"><h2>Google Drive</h2><div className="spacer"/><button className="icon" aria-label="Close report" onClick={()=>setReport(null)}><X/></button></div>
+      <p>@{profile?.handle} · Latest export</p>
+      <Results data={report}/>
+      <p className="hint">Daily exports may contain only changes. This check leaves your timeline unchanged and never flags missing names as unfollows.</p>
+    </dialog>}
     {daily && <DailyDialog browser={enabled} target={profile&&last&&file&&!dirty&&!sample?{path:file.path,handle:profile.handle}:null}
-      close={()=>setDaily(false)} changed={s=>setNotice(s?"Daily sync enabled for @"+s.handle+" at "+s.time+".":"Daily sync is off.")}/>}
+      close={()=>setDaily(false)} changed={s=>setNotice(s?"Auto-sync enabled for @"+s.handle+" at "+s.time+".":"Auto-sync is off.")}/>}
     {setup && <Setup enabled={enabled} close={()=>setSetup(false)} hasProfile={!!profile} choose={async on=>{
       if (!on) {
         try {
           const settings=await invoke<{schedule:{folder?:string}|null}>("daily_settings");
           if (settings.schedule && !settings.schedule.folder) {
-            if (!await ask("Turning off browser sync also stops daily sync. Continue?",{title:"Stalkxr"})) return;
+            if (!await ask("Turning off browser sync also stops browser auto-sync. Continue?",{title:"Stalkxr"})) return;
             await invoke("set_daily",{schedule:null});
           }
         } catch(e) {setSetup(false);setNotice(describe(e));return;}

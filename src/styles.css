@@ -230,3 +230,20 @@ dialog li { margin-block:var(--space-4); user-select:text; }
 .driveReport { margin-block:var(--space-5); padding:var(--space-5); border-radius:var(--r-sm); background:var(--well); font-size:var(--text-sm); }
 .driveReport summary { cursor:pointer; padding-top:var(--space-3); }
 .driveReport details div { max-height:130px; overflow:auto; overflow-wrap:anywhere; user-select:text; line-height:1.7; }
+
+.syncSplit { position:relative; display:flex; flex:none; }
+.syncSplit > button:first-of-type { border-radius:var(--r-pill) 0 0 var(--r-pill); }
+.syncSplit > button:nth-of-type(2) { border-radius:0 var(--r-pill) var(--r-pill) 0; border-left:1px solid color-mix(in srgb,var(--on-primary) 24%,transparent); padding-inline:var(--space-4); }
+.methodPanel { position:absolute; z-index:4; top:calc(100% + var(--space-3)); right:0; width:310px; max-height:calc(100vh - 210px); overflow:auto; background:var(--surface); padding:var(--space-3); border:var(--line); border-radius:var(--r-md); box-shadow:var(--lift); }
+.methodPanel > small { display:block; padding:var(--space-3) var(--space-4); font-size:var(--text-sm); }
+.methodRow {display:flex; align-items:center; gap:var(--space-2);}
+.methodRow > button:first-child { flex:1; max-width:none; height:auto; border:0; padding:var(--space-4); border-radius:var(--r-sm); text-align:left; justify-content:start; }
+.methodRow span {flex:1}
+.methodRow small { display:block; font-size:var(--text-sm); font-weight:var(--weight); }
+.methodRow button[aria-pressed=true]:enabled,.methodRow button[aria-expanded=true] {background:var(--well);}
+.methodRow button:disabled small {color:inherit}
+.methodRow .icon {color:var(--ink-2)}
+.methodPanel .connectLink {max-width:none; margin-left:var(--space-6); text-decoration:underline; }
+.methodHelp {padding:var(--space-3) var(--space-4); color:var(--ink-2); font-size:var(--text-dense); user-select:text; line-height:1.55;}
+.currentMethod { align-self:center; font-size:var(--text-sm); margin-right:var(--space-4); white-space:nowrap; }
+@media(max-width:850px){.currentMethod {position:absolute; right:0; top:100%; margin:0;}}
