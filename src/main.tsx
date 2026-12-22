@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ArrowRight, AtSign, BookOpen, Check, ChevronDown, FilePlus2, FileUp, FolderOpen, LoaderCircle, LockKeyhole, Minus, Plus, RefreshCw, Save, ScanEye, Square, Users, X } from "lucide-react";
+import { append, example, newProfile, parseProfile, type Profile, type Snapshot } from "./history.ts";
+import { Avatar, Board } from "./board.tsx";
+import { describe, Setup, SyncDialog, type Draft } from "./sync.tsx";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/outfit";
+import "./tokens.css";
+import "./styles.css";
+
+const desktop = isTauri() ? getCurrentWindow() : null;
+const fileFilter = [{name:"Stalkxr profile", extensions:["stalkxr"]}];
+type FileRef = {path:string; revision:string};
+type Result = {displayName:string; countLabel:string; followers:string[]|null};
+
+function Mark() {
+  return <svg className="mark" viewBox="0 0 1024 1024" fill="none" stroke="currentColor" strokeWidth="58" strokeLinejoin="round" aria-hidden="true">
+    <path d="M512 103 866 308V716L512 921 158 716V308Z"/>
+    <path d="M158 512Q512 85 866 512Q512 939 158 512Z"/><circle cx="512" cy="512" r="108"/>
+  </svg>;
+}
+
+function Studio() {
+  return <div className="studio" aria-hidden="true">
+    <svg viewBox="0 0 460 460" fill="none">
+      <g transform="rotate(-24 230 230)">
+        {Array.from({length: 66},(_,i) =>
+          <ellipse key={i} cx={230} cy={230} rx={192 - .68*i} ry={62 + .93*i}
+            transform={"rotate(" + (i*2.7) + " 230 230)"}
+            stroke="currentColor" strokeWidth=".87"/>)}
+      </g>
+    </svg>
+    <div className="floatLabel joined"><Plus/>Followed</div>
+    <div className="floatLabel left"><Minus/>Unfollowed</div>
+  </div>;
+}
+
+function App() {
+  const [handle, setHandle] = useState("");
+  const [profile,setProfile] = useState<Profile|null>(null);
+  const [sample, setSample] = useState(false);
+  const [file, setFile] = useState<FileRef|null>(null);
+  const [dirty,setDirty] = useState(false);
+  const [busy,setBusy] = useState("");
+  const [notice,setNotice] = useState("");
+  const [draft,setDraft] = useState<Draft|null>(null);
+  const [blur,setBlur] = useState(false);
+  const [enabled,setEnabled] = useState(localStorage.getItem("browserSync") === "on");
+  const [setup,setSetup] = useState(false);
+  const [reading,setReading] = useState(false);
+  const [menu,setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const last = profile?.snapshots.at(-1);
+  const count = profile?.snapshots.length ?? 0;
+  const [generation,setGeneration] = useState(0);
+
+  function replace(p: Profile|null, link:FileRef|null = null, demo=false) {
+    setProfile(p); setFile(link); setDirty(false); setSample(demo);
+    setDraft(null); setMenu(false); setNotice(""); setGeneration(v=>v+1);
+    setHandle(p?.handle || "");
+  }
+  async function discard() {
+    return !dirty || await ask("Discard unsaved changes to @" + profile?.handle + "?",{
+      title:"Stalkxr",kind:"warning",okLabel:"Discard",cancelLabel:"Keep editing"});
+  }
+  async function work(label:string, action:()=>Promise<void>) {
+    if (busy) return;
+    setBusy(label); setNotice(""); setMenu(false);
+    try { await action(); } catch (e) { setNotice(describe(e)); }
+    finally { setBusy(""); }
+  }
+  async function openFile(path?:string) {
+    const chosen = path ?? await open({filters:fileFilter, title:"Open profile"});
+    if (!chosen) return;
+    const { data,revision } = await invoke<{data:string;revision:string}>("read_profile",{path:chosen});
+    const p = parseProfile(data);
+    if (await discard()) replace(p,{path:chosen,revision});
+  }
+  async function persist(p:Profile, as=false) {
+    const path = (!as && file?.path) || await save({filters:fileFilter, defaultPath:p.handle+".stalkxr",title:"Save profile"});
+    if (!path) return;
+    if (!path.toLowerCase().endsWith(".stalkxr")) throw new Error("Save with the .stalkxr extension.");
+    const revision = await invoke<string>("write_profile",{path,data:JSON.stringify(p),expected:path === file?.path ? file.revision : null});
+    setFile({path,revision}); setDirty(false);
+  }
+  async function record(p:Profile,snapshot:Snapshot) {
+    const next = append(p,snapshot);
+    setProfile(next); setDraft(null); setDirty(true);
+    if (file) await persist(next);
+  }
+  async function scan(p:Profile) {
+    setReading(true);
+    setBusy("Connecting…");
+    const unsubscribe = await listen<number>("scan-progress",e=>setBusy(e.payload.toLocaleString()+" collected"));
+    try {
+      const result = await invoke<{followers:string[];count:number}>("scan_browser",{handle:p.handle});
+      await record({...p,countLabel:String(result.count)},{at:Date.now(),source:"capture",followers:result.followers});
+    } finally { unsubscribe(); setReading(false); }
+  }
+  async function sync(p:Profile) {
+    if (enabled) {
+      if (!p.displayName && !p.snapshots.length) {
+        const info = await invoke<Result>("check_public",{handle:p.handle}).catch(()=>null);
+        if (info) {
+          p = {...p,displayName:info.displayName,countLabel:info.countLabel};
+          setProfile(p); setDirty(true);
+        }
+      }
+      return scan(p);
+    }
+    const result = await invoke<Result>("check_public",{handle:p.handle});
+    const next = {...p,displayName:result.displayName,countLabel:result.countLabel};
+    if (result.followers !== null) {
+      await record(next,{at:Date.now(),source:"public",followers:result.followers});
+    } else {
+      const updated = p.displayName !== next.displayName || p.countLabel !== next.countLabel;
+      setProfile(next);
+      if (updated) setDirty(true);
+      if (p.snapshots.length) setNotice("Open Browser setup to sync usernames automatically, or use Add list. Your timeline is unchanged.");
+      if (updated && file) await persist(next);
+    }
+  }
+  function start(offline=false) {
+    void work("Fetching profile…",async () => {
+      const p = newProfile(handle);
+      replace(p);
+      if (offline) setDraft({tab:"export"});
+      else await sync(p);
+    });
+  }
+  function showDraft(d:Draft) {
+    if (!profile) {
+      try { replace(newProfile(handle)); }
+      catch (e) { setNotice(describe(e)); return; }
+    }
+    setNotice(""); setDraft(d);
+  }
+  const callbacks = useRef({dirty,busy,discard,work,openFile,showDraft,sample,draft,setup});
+  callbacks.current = {dirty,busy,discard,work,openFile,showDraft,sample,draft,setup};
+  useEffect(() => {
+    if (!desktop) return;
+    const win = desktop;
+    const unregister = [
+      win.onCloseRequested(async e => {
+        const c = callbacks.current;
+        if (c.busy || c.dirty) {
+          e.preventDefault();
+          if (!c.busy && await c.discard()) await win.destroy();
+        }
+      }),
+      win.onFocusChanged(e => setBlur(!e.payload)),
+      win.onDragDropEvent(e => {
+        const c = callbacks.current;
+        if (e.payload.type !== "drop" || c.busy || c.draft || c.setup) return;
+        const paths = e.payload.paths;
+        if (paths.length === 1 && paths[0].toLowerCase().endsWith(".stalkxr")) {
+          void c.work("Opening…",()=>c.openFile(paths[0]));
+        } else if (!c.sample) c.showDraft({tab:"export",paths});
+      }),
+    ];
+    void work("Opening…", async() => {
+      const path = await invoke<string|null>("startup_profile");
+      if (path) await openFile(path);
+    });
+    return () => {for (const promise of unregister) void promise.then(f=>f());};
+  },[]);
+  useEffect(() => {
+    function key(e:KeyboardEvent) {
+      if (e.key==="Escape") setMenu(false);
+      if (busy || draft || setup || !e.ctrlKey) return;
+      if (e.key.toLowerCase()==="s" && profile && !sample) {
+        e.preventDefault(); void work("Saving…",()=>persist(profile,e.shiftKey));
+      } else if(e.key.toLowerCase()==="o") {
+        e.preventDefault(); void work("Opening…",()=>openFile());
+      }
+    }
+    function outside(e:MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    }
+    window.addEventListener("keydown",key);
+    window.addEventListener("mousedown",outside);
+    return () => {
+      window.removeEventListener("keydown",key);
+      window.removeEventListener("mousedown",outside);
+    };
+  });
+
+  return <>
+    <header data-tauri-drag-region>
+      <div className="logo" data-tauri-drag-region><Mark/>STALKXR</div>
+      {profile && <div className="fileName" title={file?.path}>{sample ? "Example profile" : file?.path.split(/[\\/]/).pop() || "New profile"}
+        {dirty && <span> · Unsaved</span>}</div>}
+      <div className="spacer" data-tauri-drag-region/>
+      {!sample && <button className="plain" disabled={!!busy} onClick={()=>setSetup(true)} title={enabled?"Browser sync is on":"Set up automatic browser sync"}><ScanEye/>{enabled?"Browser on":"Browser setup"}</button>}
+      {profile && <button className="plain" disabled={!!busy} onClick={async()=>{if(await discard()) replace(null);}}><FilePlus2/>New</button>}
+      <button className="plain" disabled={!!busy} title="Open a .stalkxr file (Ctrl+O)" onClick={()=>work("Opening…",()=>openFile())}>
+        <FolderOpen/>{profile ? "Open" : "Open profile"}</button>
+      {profile && !sample && <div className="saveGroup" ref={menuRef}>
+        <button disabled={!!busy} title="Save profile (Ctrl+S)" onClick={()=>work("Saving…",()=>persist(profile))}>
+          {file && !dirty ? <><Check/>Saved</> : <><Save/>Save</>}</button>
+        <button className="icon" aria-label="Save options" disabled={!!busy} aria-expanded={menu} onClick={()=>setMenu(!menu)}><ChevronDown/></button>
+        {menu && <div className="menu"><button onClick={()=>work("Saving…",()=>persist(profile,true))}>Save as…<small>Ctrl+Shift+S</small></button></div>}
+      </div>}
+      <div className={"dots" + (blur ? " blurred" : "")}>
+        <button aria-label="Minimize" onClick={()=>desktop?.minimize()}><Minus/></button>
+        <button aria-label="Maximize or restore" onClick={()=>desktop?.toggleMaximize()}><Square/></button>
+        <button aria-label="Close" onClick={()=>desktop?.close()}><X/></button>
+      </div>
+    </header>
+    {notice && <div className="banner" role="alert">{notice}<button className="icon" aria-label="Dismiss" onClick={()=>setNotice("")}><X/></button></div>}
+    {!profile ? <main className="welcome">
+      <div className="start">
+        <h1>Follower history</h1>
+        <p>See who followed and unfollowed you between Instagram syncs.</p>
+        <form onSubmit={e=>{ e.preventDefault(); start(); }}>
+          <label className="well handle"><AtSign/><input aria-label="Instagram username" placeholder="Instagram username" autoComplete="off"
+            value={handle} onChange={e=>setHandle(e.target.value)} spellCheck={false} required/></label>
+          <button disabled={!!busy} className="primary create">Create profile<ArrowRight/></button>
+        </form>
+        <div className="below">
+          <button className="plain" disabled={!!busy} onClick={()=>start(true)}><FileUp/>Import list</button>
+          <button className="plain" disabled={!!busy} onClick={()=>replace(example(),null,true)}><BookOpen/>Try example</button>
+        </div>
+      </div>
+      <Studio/>
+      <span className="privacy"><LockKeyhole/>{enabled ? "Browser sync enabled" : "No Instagram login"} · Saved locally</span>
+    </main> : <main className="dashboard">
+      <div className="profile flex">
+        <Avatar name={profile.handle}/>
+        <div className="identity"><h1>@{profile.handle}</h1>
+          <div className="hint">{[profile.displayName, last ? last.followers.length.toLocaleString()+" usernames" :
+            profile.countLabel ? profile.countLabel+" followers" : "", last?.source === "capture" && profile.countLabel && profile.countLabel.replaceAll(",","") !== String(last.followers.length) ? "Instagram shows " + profile.countLabel : "", count ? count+" sync"+(count===1?"":"s"):""].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div className="spacer"/>
+        {sample ? <button className="primary" onClick={()=>replace(null)}>Exit example</button> : <>
+          {last && <button disabled={!!busy} onClick={()=>showDraft({tab:"export"})}><Plus/>Add list</button>}
+          {reading && <button onClick={()=>invoke("cancel_scan")}>Cancel</button>}
+          <button className={last || enabled ? "primary":""} disabled={!!busy} onClick={()=>last && !enabled ? setSetup(true) : work("Fetching profile…",()=>sync(profile))}>
+            {busy ? <LoaderCircle className="spin"/> : <RefreshCw/>}{busy || "Sync"}</button>
+        </>}
+      </div>
+      {last ? <Board key={generation+"-"+count} profile={profile}/> :
+        <section className="empty">
+          {busy ? <><LoaderCircle className="spin"/><h2>{busy}</h2></> : <>
+            <Users/><h2>Start with your follower list</h2>
+            <p>{profile.countLabel ? "Instagram shared the count but hid the usernames. " : ""}
+              Your first complete list sets the baseline for future syncs.</p>
+            <div className="flex">
+              <button onClick={()=>showDraft({tab:"export"})}><FileUp/>Import list</button>
+              <button className="primary" onClick={()=>setSetup(true)}><ScanEye/>Browser setup</button>
+            </div>
+          </>}
+        </section>}
+    </main>}
+    {setup && <Setup enabled={enabled} close={()=>setSetup(false)} hasProfile={!!profile} choose={on=>{
+      setSetup(false); setEnabled(on); localStorage.setItem("browserSync",on?"on":"off");
+      if (on && profile) void work("Connecting…",()=>scan(profile));
+    }}/>}
+    {draft && profile && <SyncDialog profile={profile} initial={draft} close={()=>setDraft(null)}
+      commit={s=>work("Saving…",()=>record(profile,s))}/>}
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<App/>);

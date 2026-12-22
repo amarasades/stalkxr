@@ -1,0 +1,146 @@
+/* Shared design tokens for SC3NE and r3mesher.
+
+   This file is the source of truth for both apps. The canonical copy lives
+   in SC3NE at app/src/tokens.css; r3mesher keeps an identical copy. Change
+   it here first, then copy it across. Rules a value can't express are in
+   DESIGN.md at the top of the SC3NE repository.
+
+   Only custom properties belong here: no selectors that style anything. */
+
+:root {
+  /* ---- type ---------------------------------------------------------- */
+  /* Geist is bundled (@fontsource-variable/geist), so both apps look the
+     same on Windows and macOS. */
+  --font: "Geist Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+
+  --text-xs: 11px;     /* pills, keycaps, overlines */
+  --text-sm: 12px;     /* captions, hints, counts */
+  --text-dense: 13px;  /* tool panels and anything tightly packed */
+  --text: 14px;        /* ordinary labels and body text */
+  --text-lg: 15px;     /* panel and card titles */
+  --text-xl: 18px;     /* empty-state and dialog headings */
+  --text-2xl: 26px;    /* page titles */
+
+  --weight: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 650;
+
+  /* ---- space --------------------------------------------------------- */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+
+  /* ---- control heights ----------------------------------------------- */
+  --h-sm: 28px;
+  --h: 32px;
+  --h-lg: 36px;
+  --h-bar: 44px;
+
+  /* ---- radii --------------------------------------------------------- */
+  --r-sm: 8px;      /* buttons, inputs */
+  --r-md: 12px;     /* cards, list items */
+  --r-lg: 16px;     /* drop zones, dialogs */
+  --r-panel: 22px;  /* floating glass panels */
+  --r-pill: 999px;
+
+  /* ---- motion -------------------------------------------------------- */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-fast: 0.12s;  /* hover, press */
+  --t: 0.2s;        /* toggles, fades */
+  --t-slow: 0.35s;  /* panels opening, backdrops changing */
+
+  /* ---- glass --------------------------------------------------------- */
+  --blur: blur(30px) saturate(180%);
+
+  /* ---- axes ---------------------------------------------------------- */
+  /* X, Y and Z wherever a 3D view shows them: grid lines, the view gizmo.
+     Muted, so they never outshout the model; the same in both themes. */
+  --axis-x: #c4554d;
+  --axis-y: #4f9a5c;
+  --axis-z: #4a74c4;
+
+  /* ---- one blue ------------------------------------------------------ */
+  /* The system blue of macOS and iOS. It means "the keyboard is here" or
+     "this is on / selected". Never decoration. */
+  --blue: #0a84ff;
+  --focus: var(--blue);
+}
+
+/* Light is the default; an element with data-theme="dark" (and everything
+   inside it) flips. Glass panels over a dark backdrop set it on themselves. */
+:root,
+[data-theme="light"] {
+  /* ink: text, icons, the primary button */
+  --ink: #161616;
+  --ink-2: rgba(22, 22, 22, 0.62);  /* secondary text; AA on paper */
+  --ink-3: rgba(22, 22, 22, 0.42);  /* placeholders, disabled; not for text that must be read */
+  --hair: rgba(22, 22, 22, 0.1);    /* 1px lines */
+  --primary: var(--ink);
+  --on-primary: #fff;
+
+  /* paper: opaque pages (the Library) */
+  --bg: #f4f3f1;
+  --surface: #fff;
+
+  /* wells: the recessed fill of inputs, segmented controls, hover */
+  --well: rgba(22, 22, 22, 0.065);
+  --well-hover: rgba(22, 22, 22, 0.1);
+
+  /* glass */
+  --glass: rgba(255, 255, 255, 0.5);
+  --glass-solid: rgba(250, 250, 252, 0.82);
+  --rim: linear-gradient(140deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.12) 66%, rgba(255, 255, 255, 0.65));
+  --sheen: rgba(255, 255, 255, 0.5);
+  --lift: 0 1px 1px rgba(20, 20, 40, 0.04), 0 12px 44px rgba(20, 20, 40, 0.14);
+  --thumb: #fff;
+  --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), 0 3px 10px rgba(0, 0, 0, 0.1);
+
+  /* status: the only other colour in the interface */
+  --good: #1f7a43;
+  --good-bg: #dff3e6;
+  --warn: #9a5b00;
+  --warn-bg: #fbefd9;
+  --bad: #b3261e;
+  --bad-bg: #fdf1f0;
+  --neutral: #8a877f;
+  --neutral-bg: #ecebe8;
+}
+
+[data-theme="dark"] {
+  --ink: #f5f5f7;
+  --ink-2: rgba(245, 245, 247, 0.66);
+  --ink-3: rgba(245, 245, 247, 0.44);
+  --hair: rgba(255, 255, 255, 0.12);
+  --primary: var(--ink);
+  --on-primary: #161616;
+
+  /* Provisional: neither app has a dark opaque page yet. */
+  --bg: #1c1c1e;
+  --surface: #2a2a2d;
+
+  --well: rgba(255, 255, 255, 0.085);
+  --well-hover: rgba(255, 255, 255, 0.14);
+
+  --glass: rgba(34, 34, 40, 0.52);
+  --glass-solid: rgba(40, 40, 46, 0.86);
+  --rim: linear-gradient(140deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.07) 34%, rgba(255, 255, 255, 0.03) 66%, rgba(255, 255, 255, 0.18));
+  --sheen: rgba(255, 255, 255, 0.07);
+  --lift: 0 1px 1px rgba(0, 0, 0, 0.2), 0 14px 48px rgba(0, 0, 0, 0.42);
+  --thumb: rgba(255, 255, 255, 0.24);
+  --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+
+  --good: #7be3a2;
+  --good-bg: rgba(123, 227, 162, 0.16);
+  --warn: #ffc56b;
+  --warn-bg: rgba(255, 197, 107, 0.16);
+  --bad: #ff8a80;
+  --bad-bg: rgba(255, 138, 128, 0.16);
+  --neutral: rgba(245, 245, 247, 0.66);
+  --neutral-bg: rgba(255, 255, 255, 0.085);
+}
