@@ -143,10 +143,14 @@ def prepare_build(work):
         key = target.replace("-", "_")
         env[f"CC_{key}"] = str(cc)
         env[f"AR_{key}"] = str(ar)
-        env[f"CARGO_TARGET_{key.upper()}_RUSTFLAGS"] = (
-            f"-Clinker-flavor=ld64.lld -Clinker={linker} -Clink-arg=-syslibroot -Clink-arg={sdk} "
-            f"-Clink-arg=-platform_version -Clink-arg=macos -Clink-arg={MINIMUM} -Clink-arg={version}"
-        )
+    # Rust embeds source paths in panic locations, even in stripped builds.
+    # Encode arguments separately to preserve spaces in account and project names.
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([
+        "-Clinker-flavor=ld64.lld", f"-Clinker={linker}", "-Clink-arg=-syslibroot",
+        f"-Clink-arg={sdk}", "-Clink-arg=-platform_version", "-Clink-arg=macos",
+        f"-Clink-arg={MINIMUM}", f"-Clink-arg={version}",
+        f"--remap-path-prefix={Path.home()}=/build", f"--remap-path-prefix={ROOT}=/src",
+    ])
     return env
 
 
