@@ -1,3 +1,4 @@
+use super::agent::{ID, LABEL, OS_ERROR, decode, encode};
 use super::{Schedule, Settings};
 use block2::RcBlock;
 use chrono::{Local, TimeZone};
@@ -7,7 +8,6 @@ use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
     UNUserNotificationCenter,
 };
-use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{ErrorKind, Write},
@@ -17,10 +17,6 @@ use std::{
     time::Duration,
 };
 
-const ID: &str = "com.amarasades.stalkxr";
-const LABEL: &str = "com.amarasades.stalkxr.daily";
-pub(super) const OS_ERROR: &str =
-    "Couldn’t update the macOS schedule. Check Login Items in System Settings and try again.";
 const ALERT: &str = "Allow Stalkxr in System Settings → Notifications or turn off unfollow alerts.";
 
 pub fn root() -> Result<PathBuf, String> {
@@ -34,61 +30,6 @@ fn agent_file() -> Result<PathBuf, String> {
         .ok_or(OS_ERROR)?
         .join("Library/LaunchAgents")
         .join(format!("{LABEL}.plist")))
-}
-
-// Keep the job and its settings in one user-only plist. No profile contents,
-// OAuth credentials or browser pairing keys belong in the launch environment.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Agent {
-    label: String,
-    associated_bundle_identifiers: Vec<String>,
-    program_arguments: Vec<String>,
-    start_calendar_interval: Calendar,
-    environment_variables: Variables,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Calendar {
-    hour: u8,
-    minute: u8,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Variables {
-    #[serde(rename = "STALKXR_CONFIG")]
-    config: String,
-}
-
-fn encode(exe: &Path, schedule: &Schedule) -> Result<Vec<u8>, String> {
-    if !super::valid_time(&schedule.time) || !exe.is_absolute() {
-        return Err(OS_ERROR.into());
-    }
-    let agent = Agent {
-        label: LABEL.into(),
-        associated_bundle_identifiers: vec![ID.into()],
-        program_arguments: vec![exe.to_str().ok_or(OS_ERROR)?.into(), "--daily".into()],
-        start_calendar_interval: Calendar {
-            hour: schedule.time[..2].parse().map_err(|_| OS_ERROR)?,
-            minute: schedule.time[3..].parse().map_err(|_| OS_ERROR)?,
-        },
-        environment_variables: Variables {
-            config: serde_json::to_string(schedule).map_err(|_| OS_ERROR)?,
-        },
-    };
-    let mut xml = Vec::new();
-    plist::to_writer_xml(&mut xml, &agent).map_err(|_| OS_ERROR)?;
-    Ok(xml)
-}
-
-fn decode(bytes: &[u8]) -> Result<Schedule, String> {
-    let agent: Agent = plist::from_bytes(bytes).map_err(|_| OS_ERROR)?;
-    if agent.label != LABEL || agent.program_arguments.get(1).map(String::as_str) != Some("--daily")
-    {
-        return Err(OS_ERROR.into());
-    }
-    serde_json::from_str(&agent.environment_variables.config).map_err(|_| OS_ERROR.into())
 }
 
 fn saved(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -261,10 +202,6 @@ mod tests {
             write_agent(&path, &bytes).unwrap();
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
             assert_eq!(decode(&saved(&path).unwrap().unwrap()).unwrap(), schedule);
-            let agent: Agent = plist::from_file(&path).unwrap();
-            assert_eq!(agent.program_arguments, [exe.to_str().unwrap(), "--daily"]);
-            let cal = agent.start_calendar_interval;
-            assert_eq!(format!("{:02}:{:02}", cal.hour, cal.minute), time);
             assert!(
                 Command::new("/usr/bin/plutil")
                     .arg("-lint")

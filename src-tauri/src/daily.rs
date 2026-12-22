@@ -7,14 +7,20 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(any(test, target_os = "macos"))]
+mod agent;
 #[cfg(windows)]
 #[path = "daily/windows.rs"]
 mod platform;
 #[cfg(target_os = "macos")]
 #[path = "daily/macos.rs"]
 mod platform;
+#[cfg(target_os = "macos")]
+use agent::OS_ERROR;
+#[cfg(windows)]
+use platform::OS_ERROR;
+use platform::read;
 pub use platform::root;
-use platform::{OS_ERROR, read};
 
 const INVALID: &str = "Open a saved Stalkxr profile with a complete baseline.";
 

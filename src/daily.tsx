@@ -61,7 +61,15 @@ export function DailyDialog({browser,target, close, changed}: {
     invoke<boolean>("google_configured").then(setConfigured);
     invoke<Settings>("daily_settings").then(s=>{
       setSettings(s);
-      if(s.schedule){setDrive(!!s.schedule.folder);setFolder(s.schedule.folder||"");setTime(s.schedule.time);setNotify(s.schedule.notify);}
+      if(s.schedule){
+        const job=s.schedule;
+        const sameProfile=job.path===target?.path && job.handle===target.handle;
+        setDrive(!!job.folder);
+        // A local export folder has no account identifier. Never carry it to another profile.
+        if(sameProfile || job.folder===cloud) setFolder(job.folder||"");
+        setTime(job.time);
+        setNotify(job.notify);
+      }
     }).catch(e=>setError(describe(e)));
   },[]);
   async function inspect(pick:boolean,online=false){
@@ -70,8 +78,12 @@ export function DailyDialog({browser,target, close, changed}: {
       if(online){await connectDrive();setConnected(true);}
       const dir=online?cloud:pick?await open({directory:true,multiple:false,title:"Select this account’s synced export folder"}):folder;
       if(!dir||!target)return;
+      // Only a successful preview can select a new source. A failed preview
+      // must not enable Save or replace the existing system schedule.
+      setFolder("");
+      const report=await invoke<Report>("preview_drive",{folder:dir,path:target.path});
       setFolder(dir);
-      setPreview(await invoke<Report>("preview_drive",{folder:dir,path:target.path}));
+      setPreview(report);
     }catch(e){setError(describe(e));}
     finally{setPending(false);}
   }
@@ -96,7 +108,8 @@ export function DailyDialog({browser,target, close, changed}: {
         {status?.report && !preview && <Results data={status.report}/>}
       </> : <p>Off · Stalkxr can check one saved profile each day, even when the app is closed.</p>}
       {target ? <>
-        {current && !same && <p className="warning">Scheduling @{target.handle} replaces the schedule above.</p>}
+        {current && !same && <p className="warning">Scheduling @{target.handle} replaces the schedule above.
+          {drive && current.folder && current.folder!==cloud && !folder && " Choose this profile’s export folder or check Drive first."}</p>}
         <div className="flex">
           <button disabled={pending} className={drive?"primary":""} onClick={()=>{setDrive(true);setError("")}}>Google Drive</button>
           <button disabled={!browser||pending} className={!drive?"primary":""} onClick={()=>{setDrive(false);setError("");setPreview(undefined)}}>Browser</button>

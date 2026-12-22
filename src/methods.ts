@@ -12,7 +12,7 @@ export const methods = {
   file: {
     name: "Import file",
     summary: "Lowest account risk",
-    info: "Reads a file on this PC without signing in or contacting Instagram. Choose an All time export with every follower file. A partial list can make someone look like they unfollowed you."
+    info: "Reads a local file without signing in or contacting Instagram. Choose an All time export with every follower file. A partial list can make someone look like they unfollowed you."
   }
 };
 export type Method = keyof typeof methods;

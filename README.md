@@ -10,6 +10,12 @@ A Windows and macOS desktop follower tracker built with Tauri 2, React, TypeScri
 - Connect Google Drive again on each Mac. Stalkxr stores the connection in the login keychain. The extension and reports live under `~/Library/Application Support/com.amarasades.stalkxr`. No Windows connection, report, schedule or browser pairing is transferred with a profile.
 - Enabling auto-sync registers `~/Library/LaunchAgents/com.amarasades.stalkxr.daily.plist` for the current user. Keep the app in Applications, the profile accessible and your session signed in. Allow background activity in System Settings if prompted. Notifications require permission. Local folders can require Files and Folders permission. A sleeping Mac can catch up on wake. A powered-off Mac skips that run. Turn off auto-sync before moving or deleting Stalkxr.
 
+## Testing the Mac interface on Windows
+
+After `npm ci`, run `npx playwright install webkit` once. Run `npm run test:webkit` to test the production frontend in WebKit. Run `npm run preview:mac` for an interactive sample profile. Use Ctrl+O, Ctrl+S and Ctrl+Shift+S to exercise the Mac menu events. The preview uses synthetic accounts and in-memory files. Requests stay local. Closing the preview clears the session.
+
+The WebKit tests simulate the Tauri bridge, including Finder events and file dialogs. The Rust suite checks the LaunchAgent property list on Windows. Use a Mac to verify the app actually launches, receives Finder events, accesses Keychain, delivers alerts and runs scheduled jobs.
+
 ## Building macOS locally
 
 Run `npm ci`, `npm test` and `npm run build` with Node 22.18+ and a current stable Rust toolchain. Use `npm run desktop` for development. Run `cargo test --locked --manifest-path src-tauri/Cargo.toml` on each system. Live export tests are opt-in. The ignored mac_keychain_round_trip test is for an unlocked disposable macOS keychain.
